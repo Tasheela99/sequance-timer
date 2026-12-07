@@ -1,5 +1,6 @@
 import { Box, Typography, useTheme } from '@mui/material';
 import type { DisplayFormat } from '../../../models/types';
+import { COUNTDOWN_FONT_FAMILY } from '../../../theme/theme';
 import { formatCountdown } from '../../../utils/duration.utils';
 import type { PlayerVisualState } from '../engine/timerEngine';
 
@@ -9,8 +10,11 @@ export interface CircularCountdownProps {
   visualState: PlayerVisualState;
   displayFormat: DisplayFormat;
   reducedMotion: boolean;
-  size?: number;
+  size?: number | string;
+  presentation?: boolean;
 }
+
+const VIEWBOX_SIZE = 400;
 
 export function CircularCountdown({
   remainingMs,
@@ -19,10 +23,11 @@ export function CircularCountdown({
   displayFormat,
   reducedMotion,
   size = 280,
+  presentation = false,
 }: CircularCountdownProps) {
   const theme = useTheme();
-  const strokeWidth = Math.max(10, Math.round(size * 0.04));
-  const radius = (size - strokeWidth) / 2;
+  const strokeWidth = presentation ? 28 : 22;
+  const radius = (VIEWBOX_SIZE - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(1, progress));
   const dashOffset = circumference * (1 - clamped);
@@ -51,18 +56,18 @@ export function CircularCountdown({
 
   const percentText = `${Math.round(clamped * 100)}%`;
   const isLongText = timeText.length >= 7;
-  const fontSize =
-    size >= 340
+
+  const fontSize = presentation
+    ? isLongText
+      ? 'clamp(2.4rem, 9.5vmin, 6.25rem)'
+      : 'clamp(3.4rem, 13vmin, 8.75rem)'
+    : typeof size === 'number' && size >= 260
       ? isLongText
-        ? '3.5rem'
-        : '4.5rem'
-      : size >= 260
-        ? isLongText
-          ? '2.5rem'
-          : '3.25rem'
-        : isLongText
-          ? '2rem'
-          : '2.5rem';
+        ? '2.5rem'
+        : '3.25rem'
+      : isLongText
+        ? '2rem'
+        : '2.5rem';
 
   return (
     <Box
@@ -73,26 +78,27 @@ export function CircularCountdown({
         display: 'grid',
         placeItems: 'center',
         mx: 'auto',
+        flexShrink: 0,
       }}
     >
       <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
+        width="100%"
+        height="100%"
+        viewBox={`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`}
         style={{ transform: 'rotate(-90deg)', position: 'absolute', inset: 0 }}
         aria-hidden="true"
       >
         <circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={VIEWBOX_SIZE / 2}
+          cy={VIEWBOX_SIZE / 2}
           r={radius}
           fill="none"
           stroke={theme.palette.divider}
           strokeWidth={strokeWidth}
         />
         <circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={VIEWBOX_SIZE / 2}
+          cy={VIEWBOX_SIZE / 2}
           r={radius}
           fill="none"
           stroke={accentColor}
@@ -106,24 +112,30 @@ export function CircularCountdown({
         />
       </svg>
 
-      <Box sx={{ textAlign: 'center', zIndex: 1, px: 2.5, maxWidth: size - strokeWidth * 3 }}>
+      <Box sx={{ textAlign: 'center', zIndex: 1, px: presentation ? 4 : 2.5, width: '84%' }}>
         <Typography
           component="div"
           sx={{
+            fontFamily: COUNTDOWN_FONT_FAMILY,
             fontSize,
-            fontWeight: 700,
-            lineHeight: 1.05,
+            fontWeight: presentation ? 700 : 700,
+            lineHeight: 1.02,
             letterSpacing: '-0.03em',
             fontVariantNumeric: 'tabular-nums',
-            color: visualState === 'critical' || visualState === 'warning' || visualState === 'completed'
-              ? accentColor
-              : 'text.primary',
+            color:
+              visualState === 'critical' || visualState === 'warning' || visualState === 'completed'
+                ? accentColor
+                : 'text.primary',
           }}
           aria-live="off"
         >
           {timeText}
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ mt: 0.75, display: 'block', fontWeight: 600 }}>
+        <Typography
+          variant={presentation ? 'body1' : 'caption'}
+          color="text.secondary"
+          sx={{ mt: presentation ? 1.25 : 0.75, display: 'block', fontWeight: 600 }}
+        >
           {visualState === 'completed'
             ? 'Completed'
             : visualState === 'paused'

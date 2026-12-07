@@ -1,14 +1,17 @@
+import { countdownCueForSecond } from '../../../constants/alarms';
 import {
   SCHEMA_VERSION,
   type AlarmSoundId,
   type ExecutableSection,
   type ParentWindow,
   type RuntimeStatus,
+  type SoundCueId,
   type TimerTemplate,
 } from '../../../models/types';
 import { compileTimer, leafDurationSum } from '../../../utils/sequence.utils';
 
 export type AlarmEventKind =
+  | 'countdown-tick'
   | 'leaf-warning'
   | 'leaf-completion'
   | 'parent-warning'
@@ -20,9 +23,11 @@ export interface AlarmEvent {
   kind: AlarmEventKind;
   priority: number;
   sound: AlarmSoundId;
+  cue: SoundCueId;
   volume: number;
   label: string;
   sectionIndex: number;
+  countdownSecond?: number;
 }
 
 export interface RuntimeSession {
@@ -76,6 +81,7 @@ export interface ReconcileResult {
 }
 
 const INACTIVITY_GRACE_MS = 5_000;
+const COUNTDOWN_TICK_GRACE_MS = 850;
 
 export function createRuntimeSession(template: TimerTemplate, nowEpochMs: number = Date.now()): RuntimeSession {
   const { sections, parents } = compileTimer(template.root);
@@ -184,6 +190,7 @@ export function skipSection(
   const fired = new Set(session.firedEventIds);
   fired.add(leafWarningId(session.currentIndex));
   fired.add(leafCompletionId(session.currentIndex));
+  markCountdownFired(fired, session.currentIndex, 10, 1);
 
   const nextIndex = session.currentIndex + 1;
   if (nextIndex >= session.sections.length) {
@@ -240,6 +247,10 @@ export function previousSection(session: RuntimeSession, nowEpochMs: number = Da
     if (leafMatch) {
       return Number(leafMatch[1]) < targetIndex;
     }
+    const countdownMatch = /^countdown:(\d+):\d+$/.exec(eventId);
+    if (countdownMatch) {
+      return Number(countdownMatch[1]) < targetIndex;
+    }
     const parentMatch = /^parent-(?:warn|done):(.+)$/.exec(eventId);
     if (parentMatch) {
       return !affectedParentIds.has(parentMatch[1]);
@@ -295,12 +306,13 @@ export function reconcileSession(
       nowEpochMs >= deadline + session.sections[nextIndex].durationMs;
     const isStaleBoundary = suppressExpired || nextAlsoExpired || latenessMs > INACTIVITY_GRACE_MS;
 
-    // Mark the finished section's warning as consumed so it never replays.
+    // Mark the finished section's warning and countdown ticks as consumed so they never replay.
     fired.add(leafWarningId(finishedIndex));
+    markCountdownFired(fired, finishedIndex, 10, 1);
 
     const isFinalSection = nextIndex >= session.sections.length;
 
-    // Leaf completion alarm
+    // Leaf completion alarm (non-final sections only)
     const leafDoneId = leafCompletionId(finishedIndex);
     if (!fired.has(leafDoneId)) {
       fired.add(leafDoneId);
@@ -310,6 +322,7 @@ export function reconcileSession(
           kind: 'leaf-completion',
           priority: 3,
           sound: finishedSection.alarm.completionSound,
+          cue: 'section-completed',
           volume: finishedSection.alarm.volume,
           label: `${finishedSection.name} complete`,
           sectionIndex: finishedIndex,
@@ -317,7 +330,7 @@ export function reconcileSession(
       }
     }
 
-    // Parent completion alarms for any parent group ending at finishedIndex
+    // Parent completion alarms for any parent group ending at finishedIndex (non-final only)
     for (const parent of session.parents) {
       if (parent.leafEnd - 1 !== finishedIndex) continue;
       fired.add(parentWarningId(parent.id));
@@ -330,6 +343,7 @@ export function reconcileSession(
             kind: 'parent-completion',
             priority: 4,
             sound: parent.alarm.completionSound,
+            cue: 'section-completed',
             volume: parent.alarm.volume,
             label: `${parent.name} group complete`,
             sectionIndex: finishedIndex,
@@ -352,6 +366,7 @@ export function reconcileSession(
             kind: 'final-completion',
             priority: 5,
             sound: session.template.finalAlarmSound,
+            cue: 'timer-completed',
             volume: session.template.defaultAlarm.volume,
             label: `${session.template.name} completed`,
             sectionIndex: finishedIndex,
@@ -395,6 +410,7 @@ export function reconcileSession(
             kind: 'leaf-warning',
             priority: 1,
             sound: activeSection.alarm.warningSound,
+            cue: 'warning',
             volume: activeSection.alarm.volume,
             label: `${activeSection.name} warning`,
             sectionIndex: currentIndex,
@@ -420,11 +436,45 @@ export function reconcileSession(
               kind: 'parent-warning',
               priority: 2,
               sound: parent.alarm.warningSound,
+              cue: 'warning',
               volume: parent.alarm.volume,
               label: `${parent.name} group warning`,
               sectionIndex: currentIndex,
             });
           }
+        }
+      }
+    }
+
+    // Final 10-second individual countdown cues (countdown-10.wav .. countdown-01.wav)
+    const remainingSec = Math.ceil(remainingMs / 1000);
+    if (remainingSec >= 1 && remainingSec <= 10) {
+      const tickId = countdownTickId(currentIndex, remainingSec);
+      // Mark any earlier missed countdown seconds (10 down to remainingSec + 1) as consumed
+      for (let s = 10; s > remainingSec; s -= 1) {
+        const earlierId = countdownTickId(currentIndex, s);
+        if (!fired.has(earlierId)) {
+          fired.add(earlierId);
+          changed = true;
+        }
+      }
+      if (!fired.has(tickId)) {
+        fired.add(tickId);
+        changed = true;
+        const cue = countdownCueForSecond(remainingSec);
+        const latenessInSecMs = remainingSec * 1000 - remainingMs;
+        if (cue && !suppressExpired && latenessInSecMs <= COUNTDOWN_TICK_GRACE_MS) {
+          emitted.push({
+            id: tickId,
+            kind: 'countdown-tick',
+            priority: 0,
+            sound: activeSection.alarm.warningSound,
+            cue,
+            volume: 1,
+            label: `${remainingSec}s remaining`,
+            sectionIndex: currentIndex,
+            countdownSecond: remainingSec,
+          });
         }
       }
     }
@@ -585,4 +635,14 @@ function parentWarningId(parentId: string): string {
 
 function parentCompletionId(parentId: string): string {
   return `parent-done:${parentId}`;
+}
+
+function countdownTickId(index: number, second: number): string {
+  return `countdown:${index}:${second}`;
+}
+
+function markCountdownFired(fired: Set<string>, index: number, fromSec: number, toSec: number): void {
+  for (let s = fromSec; s >= toSec; s -= 1) {
+    fired.add(countdownTickId(index, s));
+  }
 }

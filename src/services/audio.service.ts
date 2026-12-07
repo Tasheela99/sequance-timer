@@ -1,13 +1,22 @@
-import type { AlarmSoundId } from '../models/types';
+import { cueForAlarmSound, PRELOAD_SOUND_CUES, resolveSoundUrl } from '../constants/alarms';
+import type { AlarmSoundId, SoundCueId } from '../models/types';
 
 export interface AudioStatus {
   supported: boolean;
   unlocked: boolean;
+  preloadedCount: number;
+  totalAssets: number;
   error: string | null;
 }
 
 class AudioService {
   private ctx: AudioContext | null = null;
+  private rawBuffers = new Map<SoundCueId, ArrayBuffer>();
+  private decodedBuffers = new Map<SoundCueId, AudioBuffer>();
+  private pendingFetches = new Map<SoundCueId, Promise<ArrayBuffer | null>>();
+  private activeSource: AudioBufferSourceNode | null = null;
+  private activeElement: HTMLAudioElement | null = null;
+  private playbackToken = 0;
   private lastError: string | null = null;
 
   private getAudioContextCtor(): typeof AudioContext | null {
@@ -20,7 +29,8 @@ class AudioService {
   }
 
   public isSupported(): boolean {
-    return this.getAudioContextCtor() !== null;
+    if (typeof window === 'undefined') return false;
+    return this.getAudioContextCtor() !== null || typeof window.Audio === 'function';
   }
 
   public getStatus(): AudioStatus {
@@ -29,15 +39,16 @@ class AudioService {
     return {
       supported,
       unlocked,
-      error: supported ? this.lastError : 'Web Audio API is not supported in this browser.',
+      preloadedCount: Math.max(this.decodedBuffers.size, this.rawBuffers.size),
+      totalAssets: PRELOAD_SOUND_CUES.length,
+      error: supported ? this.lastError : 'Audio playback is not supported in this browser.',
     };
   }
 
   public async unlock(): Promise<boolean> {
     const Ctor = this.getAudioContextCtor();
     if (!Ctor) {
-      this.lastError = 'Web Audio API is unavailable in this browser.';
-      return false;
+      return typeof window !== 'undefined' && typeof window.Audio === 'function';
     }
     try {
       if (!this.ctx) {
@@ -54,100 +65,173 @@ class AudioService {
     }
   }
 
+  public async preloadAll(): Promise<void> {
+    if (typeof fetch !== 'function') return;
+    await Promise.all(PRELOAD_SOUND_CUES.map((cue) => this.fetchRawBuffer(cue)));
+    if (this.ctx && this.ctx.state === 'running') {
+      await Promise.all(PRELOAD_SOUND_CUES.map((cue) => this.getDecodedBuffer(cue)));
+    }
+  }
+
+  public stopAll(): void {
+    this.playbackToken += 1;
+
+    if (this.activeSource) {
+      try {
+        this.activeSource.onended = null;
+        this.activeSource.stop();
+        this.activeSource.disconnect();
+      } catch {
+        // Ignore if source already stopped
+      }
+      this.activeSource = null;
+    }
+
+    if (this.activeElement) {
+      try {
+        this.activeElement.pause();
+        this.activeElement.currentTime = 0;
+      } catch {
+        // Ignore element stop errors
+      }
+      this.activeElement = null;
+    }
+  }
+
   public async play(sound: AlarmSoundId, volume: number = 1, muted: boolean = false): Promise<boolean> {
-    if (muted || volume <= 0) return true;
-    const ok = await this.unlock();
-    if (!ok || !this.ctx) return false;
+    return this.playCue(cueForAlarmSound(sound), volume, muted);
+  }
+
+  public async playCue(cue: SoundCueId, volume: number = 1, muted: boolean = false): Promise<boolean> {
+    if (muted || volume <= 0) {
+      this.stopAll();
+      return true;
+    }
 
     const clampedVolume = Math.max(0.01, Math.min(1, volume));
-    const now = this.ctx.currentTime + 0.01;
+    this.stopAll();
+    const token = this.playbackToken;
 
-    switch (sound) {
-      case 'soft-bell':
-        this.playSoftBell(this.ctx, now, clampedVolume);
-        break;
-      case 'classic-beep':
-        this.playClassicBeep(this.ctx, now, clampedVolume);
-        break;
-      case 'digital-alert':
-        this.playDigitalAlert(this.ctx, now, clampedVolume);
-        break;
-      case 'double-chime':
-        this.playDoubleChime(this.ctx, now, clampedVolume);
-        break;
-      case 'gentle-notification':
-        this.playGentleNotification(this.ctx, now, clampedVolume);
-        break;
-      case 'completion-melody':
-        this.playCompletionMelody(this.ctx, now, clampedVolume);
-        break;
+    const Ctor = this.getAudioContextCtor();
+    if (Ctor) {
+      const unlocked = await this.unlock();
+      if (token !== this.playbackToken) return true;
+      if (unlocked && this.ctx) {
+        const buffer = await this.getDecodedBuffer(cue);
+        if (token !== this.playbackToken) return true;
+        if (buffer) {
+          return this.playAudioBuffer(this.ctx, buffer, clampedVolume, token);
+        }
+      }
     }
-    return true;
+
+    return this.playHtmlAudioFallback(cue, clampedVolume, token);
   }
 
-  private scheduleTone(
-    ctx: AudioContext,
-    startTime: number,
-    duration: number,
-    frequency: number,
-    type: OscillatorType,
-    peakGain: number,
-    attack: number = 0.012,
-  ): void {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(frequency, startTime);
+  private playAudioBuffer(ctx: AudioContext, buffer: AudioBuffer, volume: number, token: number): boolean {
+    if (token !== this.playbackToken) return true;
+    try {
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = buffer;
+      gain.gain.setValueAtTime(volume, ctx.currentTime);
 
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + attack);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+      source.connect(gain);
+      gain.connect(ctx.destination);
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+      source.onended = () => {
+        if (this.activeSource === source) {
+          this.activeSource = null;
+        }
+        try {
+          source.disconnect();
+          gain.disconnect();
+        } catch {
+          // Ignore disconnect errors
+        }
+      };
 
-    osc.start(startTime);
-    osc.stop(startTime + duration + 0.02);
+      this.activeSource = source;
+      source.start(0);
+      this.lastError = null;
+      return true;
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : 'Unable to play alarm audio.';
+      return false;
+    }
   }
 
-  private playSoftBell(ctx: AudioContext, now: number, volume: number): void {
-    this.scheduleTone(ctx, now, 0.95, 587.33, 'sine', 0.42 * volume, 0.015);
-    this.scheduleTone(ctx, now, 0.65, 1174.66, 'sine', 0.16 * volume, 0.01);
-    this.scheduleTone(ctx, now, 0.45, 1760, 'triangle', 0.07 * volume, 0.01);
+  private async playHtmlAudioFallback(cue: SoundCueId, volume: number, token: number): Promise<boolean> {
+    if (typeof window === 'undefined' || typeof window.Audio !== 'function') {
+      this.lastError = 'Audio playback is unavailable in this browser.';
+      return false;
+    }
+    if (token !== this.playbackToken) return true;
+    try {
+      const audio = new window.Audio(resolveSoundUrl(cue));
+      audio.volume = volume;
+      audio.preload = 'auto';
+      this.activeElement = audio;
+      audio.addEventListener(
+        'ended',
+        () => {
+          if (this.activeElement === audio) {
+            this.activeElement = null;
+          }
+        },
+        { once: true },
+      );
+      await audio.play();
+      this.lastError = null;
+      return true;
+    } catch (err) {
+      this.activeElement = null;
+      this.lastError = err instanceof Error ? err.message : 'Browser blocked audio playback.';
+      return false;
+    }
   }
 
-  private playClassicBeep(ctx: AudioContext, now: number, volume: number): void {
-    this.scheduleTone(ctx, now, 0.16, 880, 'square', 0.2 * volume, 0.008);
-    this.scheduleTone(ctx, now + 0.22, 0.16, 880, 'square', 0.2 * volume, 0.008);
+  private async fetchRawBuffer(cue: SoundCueId): Promise<ArrayBuffer | null> {
+    const cached = this.rawBuffers.get(cue);
+    if (cached) return cached;
+
+    const inflight = this.pendingFetches.get(cue);
+    if (inflight) return inflight;
+
+    const promise = (async () => {
+      try {
+        const response = await fetch(resolveSoundUrl(cue));
+        if (!response.ok) return null;
+        const arrayBuffer = await response.arrayBuffer();
+        this.rawBuffers.set(cue, arrayBuffer);
+        return arrayBuffer;
+      } catch {
+        return null;
+      } finally {
+        this.pendingFetches.delete(cue);
+      }
+    })();
+
+    this.pendingFetches.set(cue, promise);
+    return promise;
   }
 
-  private playDigitalAlert(ctx: AudioContext, now: number, volume: number): void {
-    this.scheduleTone(ctx, now, 0.12, 1046.5, 'sawtooth', 0.16 * volume, 0.006);
-    this.scheduleTone(ctx, now + 0.14, 0.12, 1318.5, 'sawtooth', 0.16 * volume, 0.006);
-    this.scheduleTone(ctx, now + 0.28, 0.18, 1568, 'sawtooth', 0.18 * volume, 0.006);
-  }
+  private async getDecodedBuffer(cue: SoundCueId): Promise<AudioBuffer | null> {
+    const existing = this.decodedBuffers.get(cue);
+    if (existing) return existing;
+    if (!this.ctx) return null;
 
-  private playDoubleChime(ctx: AudioContext, now: number, volume: number): void {
-    this.scheduleTone(ctx, now, 0.5, 659.25, 'sine', 0.36 * volume, 0.012);
-    this.scheduleTone(ctx, now, 0.35, 1318.5, 'triangle', 0.12 * volume, 0.01);
-    this.scheduleTone(ctx, now + 0.22, 0.65, 880, 'sine', 0.38 * volume, 0.012);
-    this.scheduleTone(ctx, now + 0.22, 0.45, 1760, 'triangle', 0.12 * volume, 0.01);
-  }
+    const raw = await this.fetchRawBuffer(cue);
+    if (!raw || !this.ctx) return null;
 
-  private playGentleNotification(ctx: AudioContext, now: number, volume: number): void {
-    const notes = [523.25, 659.25, 783.99];
-    notes.forEach((freq, idx) => {
-      this.scheduleTone(ctx, now + idx * 0.14, 0.32, freq, 'sine', 0.28 * volume, 0.015);
-    });
-  }
-
-  private playCompletionMelody(ctx: AudioContext, now: number, volume: number): void {
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, idx) => {
-      const duration = idx === notes.length - 1 ? 0.85 : 0.28;
-      this.scheduleTone(ctx, now + idx * 0.16, duration, freq, 'sine', 0.34 * volume, 0.012);
-      this.scheduleTone(ctx, now + idx * 0.16, duration * 0.7, freq * 2, 'triangle', 0.08 * volume, 0.01);
-    });
+    try {
+      // Pass a detached copy so decodeAudioData never neuters our cached ArrayBuffer
+      const decoded = await this.ctx.decodeAudioData(raw.slice(0));
+      this.decodedBuffers.set(cue, decoded);
+      return decoded;
+    } catch {
+      return null;
+    }
   }
 }
 

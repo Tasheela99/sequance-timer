@@ -25,10 +25,10 @@ import {
 } from '@mui/material';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
-import { ALARM_SOUNDS, WARNING_PRESETS_MS } from '../../constants/alarms';
+import { ALARM_SOUNDS, countdownCueForSecond, WARNING_PRESETS_MS } from '../../constants/alarms';
 import { useApp } from '../../contexts/AppContext';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
-import type { AlarmSoundId, DisplayFormat, ThemeMode } from '../../models/types';
+import type { AlarmSoundId, DisplayFormat, SoundCueId, ThemeMode } from '../../models/types';
 import { audioService } from '../../services/audio.service';
 import { wakeLockService } from '../../services/wake-lock.service';
 import { formatDuration } from '../../utils/duration.utils';
@@ -41,6 +41,10 @@ export function SettingsPage() {
 
   const previewSound = (sound: AlarmSoundId) => {
     void audioService.play(sound, settings.volume, false);
+  };
+
+  const previewCue = (cue: SoundCueId, categoryVol: number) => {
+    void audioService.playCue(cue, Math.max(0.05, categoryVol * settings.volume), false);
   };
 
   return (
@@ -210,21 +214,75 @@ export function SettingsPage() {
               </Grid>
             </Grid>
 
-            <Stack direction="row" spacing={2} sx={{ alignItems: 'center', maxWidth: 420 }}>
-              <Typography variant="body2" color="text.secondary" sx={{ minWidth: 110 }}>
-                Master Volume ({Math.round(settings.volume * 100)}%)
-              </Typography>
-              <Slider
-                value={settings.volume}
-                min={0}
-                max={1}
-                step={0.05}
-                onChange={(_e, val) => updateSettings({ volume: val as number })}
-                aria-label="Master alarm volume"
-              />
+            <Stack spacing={1.5} sx={{ maxWidth: 460 }}>
+              <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+                <Typography variant="body2" color="text.secondary" sx={{ minWidth: 150 }}>
+                  Master Volume ({Math.round(settings.volume * 100)}%)
+                </Typography>
+                <Slider
+                  value={settings.volume}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(_e, val) => updateSettings({ volume: val as number })}
+                  aria-label="Master alarm volume"
+                />
+              </Stack>
+
+              <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+                <Typography variant="body2" color="text.secondary" sx={{ minWidth: 150 }}>
+                  Warning Volume ({Math.round(settings.warningVolume * 100)}%)
+                </Typography>
+                <Slider
+                  value={settings.warningVolume}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(_e, val) => updateSettings({ warningVolume: val as number })}
+                  aria-label="Warning alarm volume"
+                />
+              </Stack>
+
+              <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+                <Typography variant="body2" color="text.secondary" sx={{ minWidth: 150 }}>
+                  Countdown Volume ({Math.round(settings.countdownVolume * 100)}%)
+                </Typography>
+                <Slider
+                  value={settings.countdownVolume}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={!settings.countdownEnabled}
+                  onChange={(_e, val) => updateSettings({ countdownVolume: val as number })}
+                  aria-label="Countdown audio volume"
+                />
+              </Stack>
+
+              <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+                <Typography variant="body2" color="text.secondary" sx={{ minWidth: 150 }}>
+                  Completion Volume ({Math.round(settings.completionVolume * 100)}%)
+                </Typography>
+                <Slider
+                  value={settings.completionVolume}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(_e, val) => updateSettings({ completionVolume: val as number })}
+                  aria-label="Completion alarm volume"
+                />
+              </Stack>
             </Stack>
 
             <Stack spacing={0.5}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={settings.countdownEnabled}
+                    onChange={(e) => updateSettings({ countdownEnabled: e.target.checked })}
+                  />
+                }
+                label="Enable final 10-second audio countdown (10…1)"
+              />
               <FormControlLabel
                 control={
                   <Switch
@@ -243,6 +301,69 @@ export function SettingsPage() {
                 }
                 label="Mute all alarms"
               />
+            </Stack>
+
+            <Divider />
+
+            <Stack spacing={1.5}>
+              <Typography variant="subtitle2">Sound Previews</Typography>
+              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }} useFlexGap>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<PreviewIcon fontSize="small" />}
+                  onClick={() => previewCue('timer-started', settings.completionVolume)}
+                >
+                  Timer Started
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<PreviewIcon fontSize="small" />}
+                  onClick={() => previewCue('warning', settings.warningVolume)}
+                >
+                  Warning
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<PreviewIcon fontSize="small" />}
+                  onClick={() => previewCue('section-completed', settings.completionVolume)}
+                >
+                  Section Completed
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<PreviewIcon fontSize="small" />}
+                  onClick={() => previewCue('timer-completed', settings.completionVolume)}
+                >
+                  Timer Completed
+                </Button>
+              </Stack>
+
+              <Box>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
+                  Final 10-Second Individual Countdown Previews
+                </Typography>
+                <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }} useFlexGap>
+                  {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((sec) => {
+                    const cue = countdownCueForSecond(sec);
+                    return (
+                      <Button
+                        key={sec}
+                        size="small"
+                        variant="outlined"
+                        sx={{ minWidth: 40, px: 1 }}
+                        onClick={() => cue && previewCue(cue, settings.countdownVolume)}
+                        aria-label={`Preview countdown ${sec}`}
+                      >
+                        {sec}
+                      </Button>
+                    );
+                  })}
+                </Stack>
+              </Box>
             </Stack>
           </Stack>
         </CardContent>

@@ -16,6 +16,9 @@ export const BRAND_TOKENS = {
   error: '#DC2626',
 } as const;
 
+export const COUNTDOWN_FONT_FAMILY =
+  "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
 export function createAppTheme(mode: 'light' | 'dark', reducedMotion: boolean): Theme {
   const isDark = mode === 'dark';
   const borderColor = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.08)';
@@ -55,13 +58,12 @@ export function createAppTheme(mode: 'light' | 'dark', reducedMotion: boolean): 
     },
     typography: {
       fontFamily: [
-        'Inter',
+        '"Plus Jakarta Sans Variable"',
+        '"Plus Jakarta Sans"',
         '-apple-system',
         'BlinkMacSystemFont',
         '"Segoe UI"',
         'Roboto',
-        '"Helvetica Neue"',
-        'Arial',
         'sans-serif',
       ].join(','),
       h4: {

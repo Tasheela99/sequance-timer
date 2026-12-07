@@ -19,6 +19,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultWarningSound: DEFAULT_ALARM.warningSound,
   defaultCompletionSound: DEFAULT_ALARM.completionSound,
   volume: 1,
+  warningVolume: 1,
+  countdownVolume: 0.85,
+  completionVolume: 1,
+  countdownEnabled: true,
   sectionCompletionEnabled: true,
   keepAwake: true,
   reducedMotion: false,
@@ -145,6 +149,29 @@ export function loadSettings(): StorageLoadResult<AppSettings> {
         typeof obj.volume === 'number' && Number.isFinite(obj.volume) && obj.volume >= 0 && obj.volume <= 1
           ? obj.volume
           : DEFAULT_SETTINGS.volume,
+      warningVolume:
+        typeof obj.warningVolume === 'number' &&
+        Number.isFinite(obj.warningVolume) &&
+        obj.warningVolume >= 0 &&
+        obj.warningVolume <= 1
+          ? obj.warningVolume
+          : DEFAULT_SETTINGS.warningVolume,
+      countdownVolume:
+        typeof obj.countdownVolume === 'number' &&
+        Number.isFinite(obj.countdownVolume) &&
+        obj.countdownVolume >= 0 &&
+        obj.countdownVolume <= 1
+          ? obj.countdownVolume
+          : DEFAULT_SETTINGS.countdownVolume,
+      completionVolume:
+        typeof obj.completionVolume === 'number' &&
+        Number.isFinite(obj.completionVolume) &&
+        obj.completionVolume >= 0 &&
+        obj.completionVolume <= 1
+          ? obj.completionVolume
+          : DEFAULT_SETTINGS.completionVolume,
+      countdownEnabled:
+        typeof obj.countdownEnabled === 'boolean' ? obj.countdownEnabled : DEFAULT_SETTINGS.countdownEnabled,
       sectionCompletionEnabled:
         typeof obj.sectionCompletionEnabled === 'boolean'
           ? obj.sectionCompletionEnabled

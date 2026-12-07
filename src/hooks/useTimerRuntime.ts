@@ -43,7 +43,7 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
   const [nowEpochMs, setNowEpochMs] = useState<number>(() => Date.now());
   const [lastAlarm, setLastAlarm] = useState<AlarmEvent | null>(null);
   const [audioWarning, setAudioWarning] = useState<string | null>(() =>
-    audioService.isSupported() ? null : 'Web Audio API is unavailable in this browser; alarms will be silent.',
+    audioService.isSupported() ? null : 'Audio playback is unavailable in this browser; alarms will be silent.',
   );
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
 
@@ -57,21 +57,53 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
     settingsRef.current = settings;
   }, [settings]);
 
-  const triggerAlarm = useCallback(
-    (alarm: AlarmEvent) => {
-      setLastAlarm(alarm);
-      const currentSettings = settingsRef.current;
-      const effectiveVolume = Math.max(0, Math.min(1, alarm.volume * currentSettings.volume));
-      void audioService.play(alarm.sound, effectiveVolume, currentSettings.muted).then((ok) => {
+  // Preload all local WAV assets on mount to minimize playback latency
+  useEffect(() => {
+    void audioService.preloadAll();
+    return () => {
+      audioService.stopAll();
+    };
+  }, []);
+
+  // Immediately silence any active audio when user mutes
+  useEffect(() => {
+    if (settings.muted) {
+      audioService.stopAll();
+    }
+  }, [settings.muted]);
+
+  const triggerAlarm = useCallback((alarm: AlarmEvent) => {
+    const currentSettings = settingsRef.current;
+
+    if (alarm.kind === 'countdown-tick') {
+      if (!currentSettings.countdownEnabled) return;
+      const countdownVol = Math.max(0, Math.min(1, currentSettings.countdownVolume * currentSettings.volume));
+      void audioService.playCue(alarm.cue, countdownVol, currentSettings.muted).then((ok) => {
         if (!ok && !currentSettings.muted) {
           setAudioWarning('Browser blocked audio playback. Click or tap anywhere on the page to enable alarm sounds.');
         } else {
           setAudioWarning(null);
         }
       });
-    },
-    [],
-  );
+      return;
+    }
+
+    setLastAlarm(alarm);
+
+    const categoryVolume =
+      alarm.kind === 'leaf-warning' || alarm.kind === 'parent-warning'
+        ? currentSettings.warningVolume
+        : currentSettings.completionVolume;
+
+    const effectiveVolume = Math.max(0, Math.min(1, alarm.volume * categoryVolume * currentSettings.volume));
+    void audioService.playCue(alarm.cue, effectiveVolume, currentSettings.muted).then((ok) => {
+      if (!ok && !currentSettings.muted) {
+        setAudioWarning('Browser blocked audio playback. Click or tap anywhere on the page to enable alarm sounds.');
+      } else {
+        setAudioWarning(null);
+      }
+    });
+  }, []);
 
   const tick = useCallback(() => {
     const current = sessionRef.current;
@@ -144,23 +176,43 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
   const ensureAudioUnlocked = useCallback(() => {
     if (!audioService.isSupported()) return;
     void audioService.unlock().then((ok) => {
-      if (ok) setAudioWarning(null);
+      if (ok) {
+        setAudioWarning(null);
+        void audioService.preloadAll();
+      }
+    });
+  }, []);
+
+  const playTimerStartedSound = useCallback(() => {
+    const currentSettings = settingsRef.current;
+    const effectiveVolume = Math.max(0, Math.min(1, currentSettings.completionVolume * currentSettings.volume));
+    void audioService.playCue('timer-started', effectiveVolume, currentSettings.muted).then((ok) => {
+      if (!ok && !currentSettings.muted) {
+        setAudioWarning('Browser blocked audio playback. Click or tap anywhere on the page to enable alarm sounds.');
+      } else {
+        setAudioWarning(null);
+      }
     });
   }, []);
 
   const start = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
+    const isFreshStart = current.status === 'IDLE' || current.status === 'COMPLETED';
     ensureAudioUnlocked();
     const now = Date.now();
     const next = startSession(current, now);
     setNowEpochMs(now);
     setSession(next);
-  }, [ensureAudioUnlocked, setSession]);
+    if (isFreshStart) {
+      playTimerStartedSound();
+    }
+  }, [ensureAudioUnlocked, playTimerStartedSound, setSession]);
 
   const pause = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
+    audioService.stopAll();
     const now = Date.now();
     const next = pauseSession(current, now);
     setNowEpochMs(now);
@@ -192,6 +244,7 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
   const reset = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
+    audioService.stopAll();
     const now = Date.now();
     const next = resetSession(current, now);
     setNowEpochMs(now);
@@ -202,18 +255,21 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
   const restart = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
+    audioService.stopAll();
     ensureAudioUnlocked();
     const now = Date.now();
     const next = restartSession(current, now);
     setNowEpochMs(now);
     setLastAlarm(null);
     setSession(next);
+    playTimerStartedSound();
     notify('Timer restarted', 'info');
-  }, [ensureAudioUnlocked, notify, setSession]);
+  }, [ensureAudioUnlocked, notify, playTimerStartedSound, setSession]);
 
   const stop = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
+    audioService.stopAll();
     const now = Date.now();
     const next = stopSession(current, now);
     setNowEpochMs(now);
@@ -225,6 +281,7 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
   const skip = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
+    audioService.stopAll();
     const now = Date.now();
     const { session: next } = skipSection(current, now);
     setNowEpochMs(now);
@@ -234,6 +291,7 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
   const previous = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
+    audioService.stopAll();
     const now = Date.now();
     const next = previousSection(current, now);
     setNowEpochMs(now);

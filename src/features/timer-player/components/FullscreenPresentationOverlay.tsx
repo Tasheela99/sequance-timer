@@ -58,13 +58,13 @@ export function FullscreenPresentationOverlay({
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        p: { xs: 2.5, sm: 4, md: 6 },
+        p: { xs: 2, sm: 3, md: 4 },
       }}
     >
       {/* Top Bar */}
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <Box>
-          <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1.5 }}>
+          <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1.5, fontWeight: 700 }}>
             {session.template.name}
           </Typography>
           {!isCompleted && (
@@ -89,11 +89,15 @@ export function FullscreenPresentationOverlay({
         </Stack>
       </Stack>
 
-      {/* Center Dominant Countdown */}
-      <Stack spacing={3} sx={{ alignItems: 'center', my: 'auto' }}>
+      {/* Center Large Circular Countdown */}
+      <Stack spacing={{ xs: 1.5, md: 2.5 }} sx={{ alignItems: 'center', my: 'auto', width: '100%' }}>
         <Typography
           variant="h3"
-          sx={{ fontWeight: 700, textAlign: 'center', fontSize: { xs: '1.75rem', sm: '2.5rem', md: '3rem' } }}
+          sx={{
+            fontWeight: 700,
+            textAlign: 'center',
+            fontSize: { xs: '1.5rem', sm: '2.25rem', md: '2.75rem' },
+          }}
         >
           {isCompleted ? 'Timer Complete' : snapshot.currentSection?.name}
         </Typography>
@@ -104,23 +108,43 @@ export function FullscreenPresentationOverlay({
           visualState={snapshot.visualState}
           displayFormat={displayFormat}
           reducedMotion={reducedMotion}
-          size={360}
+          size="min(56vh, 80vw, 560px)"
+          presentation
         />
 
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 1, sm: 4 }} sx={{ alignItems: 'center' }}>
-          <Typography variant="h6" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-            Total remaining: <strong>{formatLiveDuration(snapshot.totalRemainingMs, displayFormat, 'ceil')}</strong>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={{ xs: 0.75, sm: 5 }}
+          sx={{ alignItems: 'center' }}
+        >
+          <Typography
+            variant="h6"
+            color="text.secondary"
+            sx={{ fontVariantNumeric: 'tabular-nums', fontSize: { xs: '1rem', md: '1.35rem' } }}
+          >
+            Total remaining:{' '}
+            <Box component="span" sx={{ color: 'text.primary', fontWeight: 700 }}>
+              {formatLiveDuration(snapshot.totalRemainingMs, displayFormat, 'ceil')}
+            </Box>
           </Typography>
           {snapshot.nextSection && (
-            <Typography variant="h6" color="text.secondary">
-              Next: <strong>{snapshot.nextSection.name}</strong> ({formatDuration(snapshot.nextSection.durationMs, displayFormat)})
+            <Typography
+              variant="h6"
+              color="text.secondary"
+              sx={{ fontSize: { xs: '1rem', md: '1.35rem' } }}
+            >
+              Next:{' '}
+              <Box component="span" sx={{ color: 'text.primary', fontWeight: 700 }}>
+                {snapshot.nextSection.name}
+              </Box>{' '}
+              ({formatDuration(snapshot.nextSection.durationMs, displayFormat)})
             </Typography>
           )}
         </Stack>
       </Stack>
 
-      {/* Bottom Progress & Minimal Controls */}
-      <Stack spacing={2.5} sx={{ maxWidth: 880, width: '100%', mx: 'auto' }}>
+      {/* Bottom Overall Progress & Minimal Controls */}
+      <Stack spacing={2} sx={{ maxWidth: 1120, width: '100%', mx: 'auto' }}>
         <SegmentedProgressBar
           sections={session.sections}
           currentIndex={snapshot.currentIndex}
@@ -128,7 +152,7 @@ export function FullscreenPresentationOverlay({
           skippedIndices={session.skippedIndices}
           isCompleted={isCompleted}
           displayFormat={displayFormat}
-          height={10}
+          height={14}
         />
 
         <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'center', alignItems: 'center' }}>
@@ -143,7 +167,7 @@ export function FullscreenPresentationOverlay({
             size="large"
             startIcon={isRunning ? <PauseIcon /> : <PlayIcon />}
             onClick={onTogglePlayPause}
-            sx={{ minWidth: 140 }}
+            sx={{ minWidth: 148 }}
           >
             {isRunning ? 'Pause' : isCompleted ? 'Restart' : snapshot.status === 'PAUSED' ? 'Resume' : 'Start'}
           </Button>

@@ -1,12 +1,68 @@
-import type { AlarmConfig, AlarmSoundId } from '../models/types';
+import type { AlarmConfig, AlarmSoundId, SoundCueId } from '../models/types';
 
-export const ALARM_SOUNDS: { id: AlarmSoundId; label: string; description: string }[] = [
-  { id: 'soft-bell', label: 'Soft Bell', description: 'Warm decaying bell' },
-  { id: 'classic-beep', label: 'Classic Beep', description: 'Short steady beep' },
-  { id: 'digital-alert', label: 'Digital Alert', description: 'Two-tone digital alert' },
-  { id: 'double-chime', label: 'Double Chime', description: 'Pair of bright chimes' },
-  { id: 'gentle-notification', label: 'Gentle Notification', description: 'Soft three-note cue' },
-  { id: 'completion-melody', label: 'Completion Melody', description: 'Rising four-note finish' },
+export const SOUND_CUE_FILES: Record<SoundCueId, string> = {
+  'timer-started': 'sounds/timer-started.wav',
+  warning: 'sounds/warning.wav',
+  'section-completed': 'sounds/section-completed.wav',
+  'timer-completed': 'sounds/timer-completed.wav',
+  'countdown-10': 'sounds/countdown-10.wav',
+  'countdown-09': 'sounds/countdown-09.wav',
+  'countdown-08': 'sounds/countdown-08.wav',
+  'countdown-07': 'sounds/countdown-07.wav',
+  'countdown-06': 'sounds/countdown-06.wav',
+  'countdown-05': 'sounds/countdown-05.wav',
+  'countdown-04': 'sounds/countdown-04.wav',
+  'countdown-03': 'sounds/countdown-03.wav',
+  'countdown-02': 'sounds/countdown-02.wav',
+  'countdown-01': 'sounds/countdown-01.wav',
+};
+
+export const PRELOAD_SOUND_CUES: SoundCueId[] = Object.keys(SOUND_CUE_FILES) as SoundCueId[];
+
+export function countdownCueForSecond(second: number): SoundCueId | null {
+  if (!Number.isInteger(second) || second < 1 || second > 10) return null;
+  const padded = second.toString().padStart(2, '0');
+  return `countdown-${padded}` as SoundCueId;
+}
+
+export function resolveSoundUrl(cue: SoundCueId): string {
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}${SOUND_CUE_FILES[cue]}`;
+}
+
+export const ALARM_SOUNDS: { id: AlarmSoundId; label: string; description: string; cue: SoundCueId }[] = [
+  { id: 'soft-bell', label: 'Warning Alert (warning.wav)', description: 'Custom warning cue', cue: 'warning' },
+  {
+    id: 'classic-beep',
+    label: 'Section Completed (section-completed.wav)',
+    description: 'Non-final section finish cue',
+    cue: 'section-completed',
+  },
+  {
+    id: 'digital-alert',
+    label: 'Timer Started (timer-started.wav)',
+    description: 'Timer start confirmation cue',
+    cue: 'timer-started',
+  },
+  {
+    id: 'double-chime',
+    label: 'Section Chime (section-completed.wav)',
+    description: 'Section boundary chime',
+    cue: 'section-completed',
+  },
+  {
+    id: 'gentle-notification',
+    label: 'Gentle Warning (warning.wav)',
+    description: 'Group or section warning cue',
+    cue: 'warning',
+  },
+  {
+    id: 'completion-melody',
+    label: 'Timer Completed (timer-completed.wav)',
+    description: 'Final timer completion cue',
+    cue: 'timer-completed',
+  },
 ];
 
 export const WARNING_PRESETS_MS = [10_000, 15_000, 30_000, 60_000, 120_000] as const;
@@ -37,4 +93,8 @@ export function isAlarmSoundId(value: string): value is AlarmSoundId {
 
 export function alarmSoundLabel(id: AlarmSoundId): string {
   return ALARM_SOUNDS.find((sound) => sound.id === id)?.label ?? id;
+}
+
+export function cueForAlarmSound(id: AlarmSoundId): SoundCueId {
+  return ALARM_SOUNDS.find((sound) => sound.id === id)?.cue ?? 'warning';
 }

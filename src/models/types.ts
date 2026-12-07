@@ -10,6 +10,22 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 
 export type DisplayFormat = 'auto' | 'hms' | 'ms' | 's';
 
+export type SoundCueId =
+  | 'timer-started'
+  | 'warning'
+  | 'section-completed'
+  | 'timer-completed'
+  | 'countdown-10'
+  | 'countdown-09'
+  | 'countdown-08'
+  | 'countdown-07'
+  | 'countdown-06'
+  | 'countdown-05'
+  | 'countdown-04'
+  | 'countdown-03'
+  | 'countdown-02'
+  | 'countdown-01';
+
 export type AlarmSoundId =
   | 'soft-bell'
   | 'classic-beep'
@@ -76,6 +92,10 @@ export interface AppSettings {
   defaultWarningSound: AlarmSoundId;
   defaultCompletionSound: AlarmSoundId;
   volume: number;
+  warningVolume: number;
+  countdownVolume: number;
+  completionVolume: number;
+  countdownEnabled: boolean;
   sectionCompletionEnabled: boolean;
   keepAwake: boolean;
   reducedMotion: boolean;
