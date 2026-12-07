@@ -24,9 +24,10 @@ import { TIMER_PRESETS } from '../../constants/presets';
 import { useApp } from '../../contexts/AppContext';
 import { computeSnapshot } from '../timer-player/engine/timerEngine';
 import { createLeaf, createTemplate } from '../../models/factory';
-import type { TimerTemplate } from '../../models/types';
+import type { TimerTemplate, TimerWarningMarker } from '../../models/types';
 import { durationFromParts, formatDuration, formatLiveDuration } from '../../utils/duration.utils';
 import { divideNode, timerStats } from '../../utils/tree.utils';
+import { MainTimerWarningsCard } from '../timer-builder/components/MainTimerWarningsCard';
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -42,7 +43,8 @@ export function DashboardPage() {
   const [quickHours, setQuickHours] = useState(0);
   const [quickMinutes, setQuickMinutes] = useState(20);
   const [quickSeconds, setQuickSeconds] = useState(0);
-  const [quickParts, setQuickParts] = useState<1 | 2 | 3 | 4>(2);
+  const [quickMode, setQuickMode] = useState<1 | 2 | 3 | 4 | 'custom'>(2);
+  const [quickCustomWarnings, setQuickCustomWarnings] = useState<TimerWarningMarker[]>([]);
 
   const [nowEpochMs] = useState<number>(() => Date.now());
 
@@ -70,18 +72,30 @@ export function DashboardPage() {
   }, [state.templates, state.recentIds]);
 
   const quickDurationMs = durationFromParts(quickHours, quickMinutes, quickSeconds);
-  const quickValid = quickName.trim().length > 0 && quickDurationMs >= quickParts;
+  const quickCustomWarningsValid =
+    quickMode !== 'custom' ||
+    (quickCustomWarnings.length <= 4 &&
+      quickCustomWarnings.every((w) => w.atElapsedMs > 0 && w.atElapsedMs < quickDurationMs) &&
+      new Set(quickCustomWarnings.filter((w) => w.enabled).map((w) => w.atElapsedMs)).size ===
+        quickCustomWarnings.filter((w) => w.enabled).length);
+  const minRequiredMs = quickMode === 'custom' ? 1000 : quickMode;
+  const quickValid = quickName.trim().length > 0 && quickDurationMs >= minRequiredMs && quickCustomWarningsValid;
 
   const buildQuickTemplate = (): TimerTemplate => {
     const alarm = defaultAlarmFromSettings();
-    let root = createLeaf(quickName.trim() || 'Quick Session', quickDurationMs, alarm);
-    if (quickParts > 1) {
-      root = divideNode(root, root.id, quickParts, alarm);
+    const rootAlarm =
+      quickMode === 'custom' && quickCustomWarnings.length > 0
+        ? { ...alarm, warningEnabled: false }
+        : alarm;
+    let root = createLeaf(quickName.trim() || 'Quick Session', quickDurationMs, rootAlarm);
+    if (quickMode !== 'custom' && quickMode > 1) {
+      root = divideNode(root, root.id, quickMode, alarm);
     }
     return createTemplate({
       name: quickName.trim() || 'Quick Session',
       root,
       defaultAlarm: alarm,
+      customWarnings: quickMode === 'custom' ? quickCustomWarnings : [],
     });
   };
 
@@ -253,16 +267,30 @@ export function DashboardPage() {
                   label="Initial Division"
                   size="small"
                   fullWidth
-                  value={quickParts}
-                  onChange={(e) => setQuickParts(Number(e.target.value) as 1 | 2 | 3 | 4)}
+                  value={quickMode}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setQuickMode(raw === 'custom' ? 'custom' : (Number(raw) as 1 | 2 | 3 | 4));
+                  }}
                 >
                   <MenuItem value={1}>1 Section (Undivided)</MenuItem>
                   <MenuItem value={2}>2 Equal Sections</MenuItem>
                   <MenuItem value={3}>3 Equal Sections</MenuItem>
                   <MenuItem value={4}>4 Equal Sections</MenuItem>
+                  <MenuItem value="custom">Custom Warnings (Up to 4)</MenuItem>
                 </TextField>
               </Grid>
             </Grid>
+
+            {quickMode === 'custom' && (
+              <MainTimerWarningsCard
+                warnings={quickCustomWarnings}
+                totalDurationMs={quickDurationMs}
+                displayFormat={state.settings.displayFormat}
+                previewVolume={state.settings.warningVolume * state.settings.volume}
+                onChange={setQuickCustomWarnings}
+              />
+            )}
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ justifyContent: 'flex-end' }}>
               <Button

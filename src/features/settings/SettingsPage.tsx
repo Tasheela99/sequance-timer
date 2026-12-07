@@ -48,7 +48,7 @@ export function SettingsPage() {
   };
 
   return (
-    <Stack spacing={3} sx={{ maxWidth: 860 }}>
+    <Stack spacing={3} sx={{ width: '100%' }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         spacing={2}

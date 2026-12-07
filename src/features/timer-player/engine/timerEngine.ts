@@ -30,6 +30,8 @@ export interface AlarmEvent {
   label: string;
   sectionIndex: number;
   countdownSecond?: number;
+  warningLevel?: 1 | 2 | 3 | 4;
+  warningFraction?: number;
 }
 
 export interface RuntimeSession {
@@ -464,9 +466,12 @@ export function reconcileSession(
       const totalDurationMs = leafDurationSum(session.sections);
       const totalRemainingMs = remainingMs + remainingInRange(session.sections, currentIndex + 1, session.sections.length);
       const totalElapsedMs = Math.max(0, totalDurationMs - totalRemainingMs);
+      const sortedEnabled = customWarnings
+        .filter((m) => m.enabled && m.atElapsedMs > 0 && m.atElapsedMs < totalDurationMs)
+        .sort((a, b) => a.atElapsedMs - b.atElapsedMs);
 
-      for (const marker of customWarnings) {
-        if (!marker.enabled || marker.atElapsedMs <= 0 || marker.atElapsedMs >= totalDurationMs) continue;
+      for (let idx = 0; idx < sortedEnabled.length; idx += 1) {
+        const marker = sortedEnabled[idx];
         if (totalElapsedMs < marker.atElapsedMs) continue;
         const cWarnId = customWarningId(marker.id);
         if (!fired.has(cWarnId)) {
@@ -474,6 +479,13 @@ export function reconcileSession(
           changed = true;
           const missedByMs = totalElapsedMs - marker.atElapsedMs;
           if (!suppressExpired && missedByMs <= INACTIVITY_GRACE_MS) {
+            const warningLevel = Math.min(4, idx + 1) as 1 | 2 | 3 | 4;
+            const defaultMessages: Record<1 | 2 | 3 | 4, string> = {
+              1: `Checkpoint 1 (${formatDuration(marker.atElapsedMs)}) — Stay on pace`,
+              2: `Checkpoint 2 (${formatDuration(marker.atElapsedMs)}) — Keep moving smoothly`,
+              3: `Warning (${formatDuration(marker.atElapsedMs)}) — Start wrapping up soon`,
+              4: `Final warning (${formatDuration(marker.atElapsedMs)}) — Time is almost up!`,
+            };
             emitted.push({
               id: cWarnId,
               kind: 'custom-warning',
@@ -481,8 +493,10 @@ export function reconcileSession(
               sound: session.template.defaultAlarm.warningSound,
               cue: 'warning',
               volume: session.template.defaultAlarm.volume,
-              label: marker.label?.trim() || `Warning at ${formatDuration(marker.atElapsedMs)}`,
+              label: marker.label?.trim() || defaultMessages[warningLevel],
               sectionIndex: currentIndex,
+              warningLevel,
+              warningFraction: totalDurationMs > 0 ? marker.atElapsedMs / totalDurationMs : 0,
             });
           }
         }

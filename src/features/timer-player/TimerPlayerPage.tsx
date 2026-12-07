@@ -32,10 +32,11 @@ import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { useApp } from '../../contexts/AppContext';
 import { useTimerRuntime } from '../../hooks/useTimerRuntime';
 import { formatDuration, formatLiveDuration } from '../../utils/duration.utils';
-import { CircularCountdown } from './components/CircularCountdown';
+import { CircularCountdown, type RingWarningMarker } from './components/CircularCountdown';
 import { ExecutionSequencePanel } from './components/ExecutionSequencePanel';
 import { FullscreenPresentationOverlay } from './components/FullscreenPresentationOverlay';
 import { SegmentedProgressBar } from './components/SegmentedProgressBar';
+import type { WarningLevel } from '../../constants/warningLevels';
 
 type DestructiveAction = 'restart' | 'stop' | null;
 
@@ -46,6 +47,8 @@ export function TimerPlayerPage() {
     session,
     snapshot,
     lastAlarm,
+    activeWarningBanner,
+    dismissWarningBanner,
     audioWarning,
     wakeLockSupported,
     wakeLockActive,
@@ -208,6 +211,15 @@ export function TimerPlayerPage() {
   const isRunning = snapshot.status === 'RUNNING';
   const isPaused = snapshot.status === 'PAUSED';
 
+  const warningMarkers: RingWarningMarker[] = (session.template.customWarnings ?? [])
+    .filter((m) => m.enabled && m.atElapsedMs > 0 && m.atElapsedMs < snapshot.totalDurationMs)
+    .sort((a, b) => a.atElapsedMs - b.atElapsedMs)
+    .map((m, idx) => ({
+      id: m.id,
+      fraction: snapshot.totalDurationMs > 0 ? m.atElapsedMs / snapshot.totalDurationMs : 0,
+      level: Math.min(4, idx + 1) as WarningLevel,
+    }));
+
   const handleEditInBuilder = () => {
     setBuilderDraft(session.template);
     navigate('/builder');
@@ -287,7 +299,7 @@ export function TimerPlayerPage() {
       <Grid container spacing={3} sx={{ alignItems: 'flex-start' }}>
         {/* Main Countdown Card */}
         <Grid size={{ xs: 12, lg: 8 }}>
-          <Card>
+          <Card sx={{ overflow: 'visible' }}>
             <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
               <Stack spacing={2.5} sx={{ alignItems: 'center' }}>
                 {/* Section Title & Hierarchy Path */}
@@ -313,6 +325,9 @@ export function TimerPlayerPage() {
                   displayFormat={displayFormat}
                   reducedMotion={reducedMotion}
                   size={280}
+                  warningMarkers={warningMarkers}
+                  activeWarningBanner={activeWarningBanner}
+                  onDismissWarningBanner={dismissWarningBanner}
                 />
 
                 {/* Key Metrics */}
@@ -472,6 +487,9 @@ export function TimerPlayerPage() {
       {presentationMode && (
         <FullscreenPresentationOverlay
           snapshot={snapshot}
+          warningMarkers={warningMarkers}
+          activeWarningBanner={activeWarningBanner}
+          onDismissWarningBanner={dismissWarningBanner}
           displayFormat={displayFormat}
           reducedMotion={reducedMotion}
           onTogglePlayPause={togglePlayPause}

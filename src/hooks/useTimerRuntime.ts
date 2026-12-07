@@ -17,11 +17,15 @@ import {
 } from '../features/timer-player/engine/timerEngine';
 import { audioService } from '../services/audio.service';
 import { wakeLockService } from '../services/wake-lock.service';
+import { formatDuration } from '../utils/duration.utils';
+import { leafDurationSum } from '../utils/sequence.utils';
 
 export interface UseTimerRuntimeResult {
   session: RuntimeSession | null;
   snapshot: RuntimeSnapshot | null;
   lastAlarm: AlarmEvent | null;
+  activeWarningBanner: AlarmEvent | null;
+  dismissWarningBanner: () => void;
   audioWarning: string | null;
   wakeLockSupported: boolean;
   wakeLockActive: boolean;
@@ -36,12 +40,61 @@ export interface UseTimerRuntimeResult {
   previous: () => void;
 }
 
+function getActiveWarningBanner(session: RuntimeSession | null, dismissedWarningIds: string[]): AlarmEvent | null {
+  if (!session) return null;
+  const totalDurationMs = leafDurationSum(session.sections);
+  if (totalDurationMs <= 0) return null;
+
+  const sortedEnabled = (session.template.customWarnings ?? [])
+    .filter((m) => m.enabled && m.atElapsedMs > 0 && m.atElapsedMs < totalDurationMs)
+    .sort((a, b) => a.atElapsedMs - b.atElapsedMs);
+
+  const firedSet = new Set(session.firedEventIds);
+  const dismissedSet = new Set(dismissedWarningIds);
+
+  for (let idx = sortedEnabled.length - 1; idx >= 0; idx -= 1) {
+    const marker = sortedEnabled[idx];
+    const eventId = `custom-warn:${marker.id}`;
+    if (!firedSet.has(eventId) || dismissedSet.has(marker.id)) continue;
+
+    const warningLevel = Math.min(4, idx + 1) as 1 | 2 | 3 | 4;
+    const defaultMessages: Record<1 | 2 | 3 | 4, string> = {
+      1: `Checkpoint 1 (${formatDuration(marker.atElapsedMs)}) — Stay on pace`,
+      2: `Checkpoint 2 (${formatDuration(marker.atElapsedMs)}) — Keep moving smoothly`,
+      3: `Warning (${formatDuration(marker.atElapsedMs)}) — Start wrapping up soon`,
+      4: `Final warning (${formatDuration(marker.atElapsedMs)}) — Time is almost up!`,
+    };
+    return {
+      id: eventId,
+      kind: 'custom-warning',
+      priority: 2,
+      sound: session.template.defaultAlarm.warningSound,
+      cue: 'warning',
+      volume: session.template.defaultAlarm.volume,
+      label: marker.label?.trim() || defaultMessages[warningLevel],
+      sectionIndex: session.currentIndex,
+      warningLevel,
+      warningFraction: marker.atElapsedMs / totalDurationMs,
+    };
+  }
+  return null;
+}
+
 export function useTimerRuntime(): UseTimerRuntimeResult {
   const { state, setSession, notify } = useApp();
   const { session, settings } = state;
 
   const [nowEpochMs, setNowEpochMs] = useState<number>(() => Date.now());
   const [lastAlarm, setLastAlarm] = useState<AlarmEvent | null>(null);
+  const [dismissedWarningIds, setDismissedWarningIds] = useState<string[]>([]);
+
+  const activeWarningBanner = getActiveWarningBanner(session, dismissedWarningIds);
+
+  const dismissWarningBanner = useCallback(() => {
+    if (!activeWarningBanner) return;
+    const markerId = activeWarningBanner.id.replace(/^custom-warn:/, '');
+    setDismissedWarningIds((prev) => (prev.includes(markerId) ? prev : [...prev, markerId]));
+  }, [activeWarningBanner]);
   const [audioWarning, setAudioWarning] = useState<string | null>(() =>
     audioService.isSupported() ? null : 'Audio playback is unavailable in this browser; alarms will be silent.',
   );
@@ -249,6 +302,7 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
     const next = resetSession(current, now);
     setNowEpochMs(now);
     setLastAlarm(null);
+    setDismissedWarningIds([]);
     setSession(next);
   }, [setSession]);
 
@@ -261,6 +315,7 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
     const next = restartSession(current, now);
     setNowEpochMs(now);
     setLastAlarm(null);
+    setDismissedWarningIds([]);
     setSession(next);
     playTimerStartedSound();
     notify('Timer restarted', 'info');
@@ -274,6 +329,7 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
     const next = stopSession(current, now);
     setNowEpochMs(now);
     setLastAlarm(null);
+    setDismissedWarningIds([]);
     setSession(next);
     notify('Timer stopped', 'info');
   }, [notify, setSession]);
@@ -307,6 +363,8 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
     session,
     snapshot,
     lastAlarm,
+    activeWarningBanner,
+    dismissWarningBanner,
     audioWarning,
     wakeLockSupported: wakeLockService.isSupported(),
     wakeLockActive,

@@ -271,8 +271,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
           pt: isDesktop ? 3 : 9,
           pb: isDesktop ? 4 : 10,
           px: { xs: 2, sm: 3, lg: 4 },
-          maxWidth: 1400,
-          mx: 'auto',
           width: '100%',
         }}
       >

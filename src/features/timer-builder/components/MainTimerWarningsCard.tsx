@@ -22,6 +22,7 @@ import type { DisplayFormat, TimerWarningMarker } from '../../../models/types';
 import { audioService } from '../../../services/audio.service';
 import { formatDuration } from '../../../utils/duration.utils';
 import { createId } from '../../../utils/id';
+import { WARNING_LEVEL_STYLES, type WarningLevel } from '../../../constants/warningLevels';
 import { DurationInputs } from './DurationInputs';
 
 const MAX_WARNINGS = 4;
@@ -139,13 +140,16 @@ export function MainTimerWarningsCard({
               {warnings.map((marker, index) => {
                 const invalid = marker.atElapsedMs <= 0 || marker.atElapsedMs >= totalDurationMs;
                 const remainingAtTrigger = Math.max(0, totalDurationMs - marker.atElapsedMs);
+                const level = Math.min(4, index + 1) as WarningLevel;
+                const levelStyle = WARNING_LEVEL_STYLES[level];
                 return (
                   <Paper
                     key={marker.id}
                     sx={{
                       p: 1.5,
                       borderRadius: 2,
-                      borderColor: invalid ? 'error.main' : 'divider',
+                      borderColor: invalid ? 'error.main' : levelStyle.color,
+                      borderLeftWidth: 4,
                       opacity: marker.enabled ? 1 : 0.65,
                     }}
                   >
@@ -178,12 +182,12 @@ export function MainTimerWarningsCard({
                         </Box>
 
                         <TextField
-                          label="Label (optional)"
+                          label="Message / Label (optional)"
                           size="small"
                           value={marker.label ?? ''}
                           onChange={(e) => handleUpdate(marker.id, { label: e.target.value })}
-                          placeholder={`Warning ${index + 1}`}
-                          sx={{ width: { xs: '100%', sm: 180 }, mt: { sm: 2.25 } }}
+                          placeholder={levelStyle.defaultMessage}
+                          sx={{ width: { xs: '100%', sm: 220 }, mt: { sm: 2.25 } }}
                         />
                       </Stack>
 
@@ -194,12 +198,21 @@ export function MainTimerWarningsCard({
                       >
                         <Chip
                           size="small"
-                          color={invalid ? 'error' : 'warning'}
                           variant="outlined"
+                          sx={
+                            invalid
+                              ? undefined
+                              : {
+                                  borderColor: levelStyle.color,
+                                  color: levelStyle.color,
+                                  fontWeight: 600,
+                                }
+                          }
+                          color={invalid ? 'error' : undefined}
                           label={
                             invalid
                               ? 'Out of range'
-                              : `At ${formatDuration(marker.atElapsedMs, displayFormat)} · ${formatDuration(remainingAtTrigger, displayFormat)} left`
+                              : `${levelStyle.badge} · At ${formatDuration(marker.atElapsedMs, displayFormat)} (${formatDuration(remainingAtTrigger, displayFormat)} left)`
                           }
                         />
                         <Tooltip title="Remove warning">
