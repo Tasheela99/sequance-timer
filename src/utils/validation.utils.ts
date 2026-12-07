@@ -43,6 +43,43 @@ export function validateTemplate(template: TimerTemplate): ValidationIssue[] {
     }
     issues.push(...validateAlarm(node.alarm, node.durationMs, node.id, label));
   });
+
+  const customWarnings = template.customWarnings ?? [];
+  if (customWarnings.length > 4) {
+    issues.push({
+      nodeId: template.root.id,
+      path: 'Main Timer Warnings',
+      message: 'You can configure at most 4 main timer warnings.',
+    });
+  }
+  const seenElapsed = new Set<number>();
+  for (let i = 0; i < customWarnings.length; i += 1) {
+    const marker = customWarnings[i];
+    const markerLabel = marker.label?.trim() || `Warning ${i + 1}`;
+    if (!Number.isInteger(marker.atElapsedMs) || marker.atElapsedMs <= 0) {
+      issues.push({
+        nodeId: marker.id,
+        path: markerLabel,
+        message: 'Warning time must be greater than 00:00.',
+      });
+    } else if (marker.atElapsedMs >= template.root.durationMs) {
+      issues.push({
+        nodeId: marker.id,
+        path: markerLabel,
+        message: `Warning time (${formatDuration(marker.atElapsedMs)}) must be shorter than total timer duration (${formatDuration(template.root.durationMs)}).`,
+      });
+    } else if (marker.enabled) {
+      if (seenElapsed.has(marker.atElapsedMs)) {
+        issues.push({
+          nodeId: marker.id,
+          path: markerLabel,
+          message: `Duplicate warning time at ${formatDuration(marker.atElapsedMs)}.`,
+        });
+      }
+      seenElapsed.add(marker.atElapsedMs);
+    }
+  }
+
   return issues;
 }
 

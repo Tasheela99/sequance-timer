@@ -305,10 +305,10 @@ export function TimerPlayerPage() {
                   </Typography>
                 </Box>
 
-                {/* Primary Circular Countdown */}
+                {/* Primary Circular Countdown (Full Total Timer) */}
                 <CircularCountdown
-                  remainingMs={snapshot.sectionRemainingMs}
-                  progress={snapshot.sectionProgress}
+                  remainingMs={snapshot.totalRemainingMs}
+                  progress={snapshot.overallProgress}
                   visualState={snapshot.visualState}
                   displayFormat={displayFormat}
                   reducedMotion={reducedMotion}
@@ -320,10 +320,10 @@ export function TimerPlayerPage() {
                   <Grid size={{ xs: 6, sm: 3 }}>
                     <Box sx={{ textAlign: 'center', p: 1.25, borderRadius: 2, bgcolor: 'action.hover' }}>
                       <Typography variant="caption" color="text.secondary">
-                        Total Remaining
+                        Section Remaining
                       </Typography>
                       <Typography variant="subtitle1" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                        {formatLiveDuration(snapshot.totalRemainingMs, displayFormat, 'ceil')}
+                        {formatLiveDuration(snapshot.sectionRemainingMs, displayFormat, 'ceil')}
                       </Typography>
                     </Box>
                   </Grid>

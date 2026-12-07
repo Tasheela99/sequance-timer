@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ALARM, PRELOAD_SOUND_CUES, SOUND_CUE_FILES } from '../constants/alarms';
 import { AppProvider, useApp } from '../contexts/AppContext';
 import {
+  computeSnapshot,
   createRuntimeSession,
   previousSection,
   reconcileSession,
@@ -12,6 +13,7 @@ import {
 import { useTimerRuntime } from '../hooks/useTimerRuntime';
 import { createGroup, createLeaf, createTemplate } from '../models/factory';
 import { audioService } from '../services/audio.service';
+import { validateTemplate } from '../utils/validation.utils';
 
 const SEC = 1_000;
 const MIN = 60_000;
@@ -212,5 +214,66 @@ describe('Custom WAV Audio Integration', () => {
       result.current.runtime.stop();
     });
     expect(stopAllSpy).toHaveBeenCalled();
+  });
+
+  it('triggers custom main-timer warnings at 4th and 9th minute of a 10-minute session and enforces max 4', () => {
+    const tpl = createTemplate({
+      name: '10-Minute Session',
+      root: createLeaf('10-Minute Session', 10 * MIN, {
+        ...DEFAULT_ALARM,
+        warningEnabled: false,
+      }),
+      customWarnings: [
+        { id: 'w1', atElapsedMs: 4 * MIN, label: '4th Minute Check', enabled: true },
+        { id: 'w2', atElapsedMs: 9 * MIN, label: '9th Minute Check', enabled: true },
+      ],
+    });
+
+    expect(validateTemplate(tpl)).toHaveLength(0);
+
+    let session = startSession(createRuntimeSession(tpl, Date.now()), Date.now());
+
+    // At 0:00 -> nextWarningInMs should be 4 minutes
+    expect(computeSnapshot(session, Date.now()).nextWarningInMs).toBe(4 * MIN);
+
+    // 3:59 elapsed -> no warning yet
+    vi.advanceTimersByTime(3 * MIN + 59 * SEC);
+    let res = reconcileSession(session, Date.now());
+    expect(res.alarms).toHaveLength(0);
+
+    // 4:00 elapsed -> 4th-minute custom warning triggers once
+    vi.advanceTimersByTime(1 * SEC);
+    res = reconcileSession(res.session, Date.now());
+    session = res.session;
+    expect(res.primaryAlarm?.kind).toBe('custom-warning');
+    expect(res.primaryAlarm?.cue).toBe('warning');
+    expect(res.primaryAlarm?.label).toBe('4th Minute Check');
+
+    // 4:05 elapsed -> does not fire again; nextWarningInMs points to 9th minute (4m55s away)
+    vi.advanceTimersByTime(5 * SEC);
+    res = reconcileSession(session, Date.now());
+    expect(res.alarms).toHaveLength(0);
+    expect(computeSnapshot(res.session, Date.now()).nextWarningInMs).toBe(4 * MIN + 55 * SEC);
+
+    // 9:00 elapsed -> 9th-minute custom warning triggers once
+    vi.advanceTimersByTime(4 * MIN + 55 * SEC);
+    res = reconcileSession(res.session, Date.now());
+    expect(res.primaryAlarm?.kind).toBe('custom-warning');
+    expect(res.primaryAlarm?.cue).toBe('warning');
+    expect(res.primaryAlarm?.label).toBe('9th Minute Check');
+
+    // More than 4 custom warnings is rejected by validation
+    const tooMany = createTemplate({
+      name: 'Too Many Warnings',
+      root: createLeaf('10-Minute Session', 10 * MIN, DEFAULT_ALARM),
+      customWarnings: [
+        { id: '1', atElapsedMs: 1 * MIN, enabled: true },
+        { id: '2', atElapsedMs: 2 * MIN, enabled: true },
+        { id: '3', atElapsedMs: 3 * MIN, enabled: true },
+        { id: '4', atElapsedMs: 4 * MIN, enabled: true },
+        { id: '5', atElapsedMs: 5 * MIN, enabled: true },
+      ],
+    });
+    expect(validateTemplate(tooMany).some((i) => i.message.includes('4'))).toBe(true);
   });
 });

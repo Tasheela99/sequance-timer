@@ -107,8 +107,8 @@ export function FullscreenPresentationOverlay({
         </Typography>
 
         <CircularCountdown
-          remainingMs={snapshot.sectionRemainingMs}
-          progress={snapshot.sectionProgress}
+          remainingMs={snapshot.totalRemainingMs}
+          progress={snapshot.overallProgress}
           visualState={snapshot.visualState}
           displayFormat={displayFormat}
           reducedMotion={reducedMotion}

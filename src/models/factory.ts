@@ -32,6 +32,7 @@ export function createTemplate(input: {
   description?: string;
   root: TimerNode;
   defaultAlarm?: AlarmConfig;
+  customWarnings?: TimerTemplate['customWarnings'];
   autoTransition?: boolean;
   finalAlarmEnabled?: boolean;
   finalAlarmSound?: TimerTemplate['finalAlarmSound'];
@@ -46,6 +47,7 @@ export function createTemplate(input: {
     description: input.description ?? '',
     root: input.root,
     defaultAlarm: input.defaultAlarm ?? DEFAULT_ALARM,
+    customWarnings: input.customWarnings ?? [],
     createdAt: input.createdAt ?? now,
     updatedAt: input.updatedAt ?? now,
     version: 1,

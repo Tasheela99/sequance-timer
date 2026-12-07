@@ -1,5 +1,13 @@
 import { isAlarmSoundId } from '../constants/alarms';
-import { SCHEMA_VERSION, type AlarmConfig, type AlarmSoundId, type DistributionMode, type TimerNode, type TimerTemplate } from '../models/types';
+import {
+  SCHEMA_VERSION,
+  type AlarmConfig,
+  type AlarmSoundId,
+  type DistributionMode,
+  type TimerNode,
+  type TimerTemplate,
+  type TimerWarningMarker,
+} from '../models/types';
 import { createId } from './id';
 
 export interface ImportSuccess {
@@ -80,12 +88,15 @@ function parseTemplate(value: unknown, seen: Set<string>): TimerTemplate | strin
   if (typeof defaultAlarm === 'string') return defaultAlarm;
   const root = parseNode(value.root, seen);
   if (typeof root === 'string') return root;
+  const customWarnings = parseCustomWarnings(value.customWarnings, root.durationMs);
+  if (typeof customWarnings === 'string') return customWarnings;
   return {
     id: value.id,
     name: value.name,
     description: typeof value.description === 'string' ? value.description : '',
     root,
     defaultAlarm,
+    customWarnings,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
     version: SCHEMA_VERSION,
@@ -93,6 +104,33 @@ function parseTemplate(value: unknown, seen: Set<string>): TimerTemplate | strin
     finalAlarmEnabled: value.finalAlarmEnabled,
     finalAlarmSound: value.finalAlarmSound,
   };
+}
+
+function parseCustomWarnings(value: unknown, totalDurationMs: number): TimerWarningMarker[] | string {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return 'Custom warnings must be an array.';
+  if (value.length > 4) return 'A timer cannot have more than 4 main warnings.';
+  const markers: TimerWarningMarker[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) return 'A custom warning entry is malformed.';
+    if (typeof item.id !== 'string' || !item.id.trim()) return 'Custom warning id is missing.';
+    if (
+      !Number.isInteger(item.atElapsedMs) ||
+      (item.atElapsedMs as number) <= 0 ||
+      (item.atElapsedMs as number) >= totalDurationMs
+    ) {
+      return 'Custom warning time must be between 0 and the total timer duration.';
+    }
+    if (typeof item.enabled !== 'boolean') return 'Custom warning toggle is invalid.';
+    if (item.label !== undefined && typeof item.label !== 'string') return 'Custom warning label is invalid.';
+    markers.push({
+      id: item.id,
+      atElapsedMs: item.atElapsedMs as number,
+      label: typeof item.label === 'string' ? item.label : '',
+      enabled: item.enabled,
+    });
+  }
+  return markers;
 }
 
 function parseNode(value: unknown, seen: Set<string>): TimerNode | string {

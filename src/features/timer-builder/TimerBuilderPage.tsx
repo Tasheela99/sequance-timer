@@ -51,6 +51,7 @@ import {
 import { validateTemplate, warningNotes } from '../../utils/validation.utils';
 import { DurationInputs } from './components/DurationInputs';
 import { ExecutionPreviewPanel } from './components/ExecutionPreviewPanel';
+import { MainTimerWarningsCard } from './components/MainTimerWarningsCard';
 import { NodeEditDialog, type NodeEditResult } from './components/NodeEditDialog';
 import { TimerTreeNode } from './components/TimerTreeNode';
 
@@ -102,12 +103,13 @@ export function TimerBuilderPage() {
 
   const configuredAlarmsCount = useMemo(() => {
     let count = template.finalAlarmEnabled ? 1 : 0;
+    count += (template.customWarnings ?? []).filter((w) => w.enabled).length;
     walkNodes(template.root, (node) => {
       if (node.alarm.warningEnabled) count += 1;
       if (node.alarm.completionEnabled) count += 1;
     });
     return count;
-  }, [template.root, template.finalAlarmEnabled]);
+  }, [template.root, template.finalAlarmEnabled, template.customWarnings]);
 
   const estimatedEndTime = useMemo(
     () => formatClockTime(new Date(nowEpochMs + stats.totalMs)),
@@ -523,6 +525,15 @@ export function TimerBuilderPage() {
           </Stack>
         </CardContent>
       </Card>
+
+      {/* Main Timer Warnings (up to 4 elapsed-time markers) */}
+      <MainTimerWarningsCard
+        warnings={template.customWarnings ?? []}
+        totalDurationMs={template.root.durationMs}
+        displayFormat={displayFormat}
+        previewVolume={state.settings.warningVolume * state.settings.volume}
+        onChange={(customWarnings) => updateTemplate((prev) => ({ ...prev, customWarnings }))}
+      />
 
       {/* Main Builder Area: Recursive Tree + Execution Order Preview */}
       <Grid container spacing={3} sx={{ alignItems: 'flex-start' }}>

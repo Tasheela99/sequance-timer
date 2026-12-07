@@ -52,12 +52,20 @@ export interface TimerNode {
   distribution: DistributionMode;
 }
 
+export interface TimerWarningMarker {
+  id: string;
+  atElapsedMs: number;
+  label?: string;
+  enabled: boolean;
+}
+
 export interface TimerTemplate {
   id: string;
   name: string;
   description: string;
   root: TimerNode;
   defaultAlarm: AlarmConfig;
+  customWarnings?: TimerWarningMarker[];
   createdAt: string;
   updatedAt: string;
   version: number;

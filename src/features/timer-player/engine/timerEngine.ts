@@ -8,11 +8,13 @@ import {
   type SoundCueId,
   type TimerTemplate,
 } from '../../../models/types';
+import { formatDuration } from '../../../utils/duration.utils';
 import { compileTimer, leafDurationSum } from '../../../utils/sequence.utils';
 
 export type AlarmEventKind =
   | 'countdown-tick'
   | 'leaf-warning'
+  | 'custom-warning'
   | 'leaf-completion'
   | 'parent-warning'
   | 'parent-completion'
@@ -241,6 +243,12 @@ export function previousSection(session: RuntimeSession, nowEpochMs: number = Da
   const affectedParentIds = new Set(
     session.parents.filter((parent) => parent.leafEnd > targetIndex).map((parent) => parent.id),
   );
+  const elapsedBeforeTarget = remainingInRange(session.sections, 0, targetIndex);
+  const affectedCustomWarningIds = new Set(
+    (session.template.customWarnings ?? [])
+      .filter((marker) => marker.atElapsedMs >= elapsedBeforeTarget)
+      .map((marker) => marker.id),
+  );
   const firedEventIds = session.firedEventIds.filter((eventId) => {
     if (eventId === FINAL_COMPLETION_ID) return false;
     const leafMatch = /^leaf-(?:warn|done):(\d+)$/.exec(eventId);
@@ -254,6 +262,10 @@ export function previousSection(session: RuntimeSession, nowEpochMs: number = Da
     const parentMatch = /^parent-(?:warn|done):(.+)$/.exec(eventId);
     if (parentMatch) {
       return !affectedParentIds.has(parentMatch[1]);
+    }
+    const customWarnMatch = /^custom-warn:(.+)$/.exec(eventId);
+    if (customWarnMatch) {
+      return !affectedCustomWarningIds.has(customWarnMatch[1]);
     }
     return true;
   });
@@ -446,6 +458,37 @@ export function reconcileSession(
       }
     }
 
+    // Custom main-timer warnings (elapsed-time markers across total timer duration)
+    const customWarnings = session.template.customWarnings ?? [];
+    if (customWarnings.length > 0) {
+      const totalDurationMs = leafDurationSum(session.sections);
+      const totalRemainingMs = remainingMs + remainingInRange(session.sections, currentIndex + 1, session.sections.length);
+      const totalElapsedMs = Math.max(0, totalDurationMs - totalRemainingMs);
+
+      for (const marker of customWarnings) {
+        if (!marker.enabled || marker.atElapsedMs <= 0 || marker.atElapsedMs >= totalDurationMs) continue;
+        if (totalElapsedMs < marker.atElapsedMs) continue;
+        const cWarnId = customWarningId(marker.id);
+        if (!fired.has(cWarnId)) {
+          fired.add(cWarnId);
+          changed = true;
+          const missedByMs = totalElapsedMs - marker.atElapsedMs;
+          if (!suppressExpired && missedByMs <= INACTIVITY_GRACE_MS) {
+            emitted.push({
+              id: cWarnId,
+              kind: 'custom-warning',
+              priority: 2,
+              sound: session.template.defaultAlarm.warningSound,
+              cue: 'warning',
+              volume: session.template.defaultAlarm.volume,
+              label: marker.label?.trim() || `Warning at ${formatDuration(marker.atElapsedMs)}`,
+              sectionIndex: currentIndex,
+            });
+          }
+        }
+      }
+    }
+
     // Final 10-second individual countdown cues (countdown-10.wav .. countdown-01.wav)
     const remainingSec = Math.ceil(remainingMs / 1000);
     if (remainingSec >= 1 && remainingSec <= 10) {
@@ -591,6 +634,15 @@ export function computeSnapshot(session: RuntimeSession, nowEpochMs: number = Da
       }
     }
   }
+  for (const marker of session.template.customWarnings ?? []) {
+    if (!marker.enabled || marker.atElapsedMs <= 0 || marker.atElapsedMs >= totalDurationMs) continue;
+    if (marker.atElapsedMs > totalElapsedMs) {
+      const wait = marker.atElapsedMs - totalElapsedMs;
+      if (nextWarningInMs === null || wait < nextWarningInMs) {
+        nextWarningInMs = wait;
+      }
+    }
+  }
 
   return {
     status: session.status,
@@ -635,6 +687,10 @@ function parentWarningId(parentId: string): string {
 
 function parentCompletionId(parentId: string): string {
   return `parent-done:${parentId}`;
+}
+
+function customWarningId(markerId: string): string {
+  return `custom-warn:${markerId}`;
 }
 
 function countdownTickId(index: number, second: number): string {

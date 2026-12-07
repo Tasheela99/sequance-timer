@@ -91,7 +91,7 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
     setLastAlarm(alarm);
 
     const categoryVolume =
-      alarm.kind === 'leaf-warning' || alarm.kind === 'parent-warning'
+      alarm.kind === 'leaf-warning' || alarm.kind === 'parent-warning' || alarm.kind === 'custom-warning'
         ? currentSettings.warningVolume
         : currentSettings.completionVolume;
 
