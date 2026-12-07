@@ -9,14 +9,12 @@ import {
 } from '@mui/icons-material';
 import { Box, IconButton, Portal, Stack, Tooltip, Typography, useTheme } from '@mui/material';
 import type { DisplayFormat } from '../../../models/types';
-import type { AlarmEvent, RuntimeSnapshot } from '../engine/timerEngine';
+import type { RuntimeSnapshot } from '../engine/timerEngine';
 import { CircularCountdown, type RingWarningMarker } from './CircularCountdown';
 
 export interface FullscreenPresentationOverlayProps {
   snapshot: RuntimeSnapshot;
   warningMarkers: RingWarningMarker[];
-  activeWarningBanner: AlarmEvent | null;
-  onDismissWarningBanner: () => void;
   displayFormat: DisplayFormat;
   reducedMotion: boolean;
   onTogglePlayPause: () => void;
@@ -30,8 +28,6 @@ export interface FullscreenPresentationOverlayProps {
 export function FullscreenPresentationOverlay({
   snapshot,
   warningMarkers,
-  activeWarningBanner,
-  onDismissWarningBanner,
   displayFormat,
   reducedMotion,
   onTogglePlayPause,
@@ -121,8 +117,6 @@ export function FullscreenPresentationOverlay({
           size="min(74vh, 92vw)"
           presentation
           warningMarkers={warningMarkers}
-          activeWarningBanner={activeWarningBanner}
-          onDismissWarningBanner={onDismissWarningBanner}
         />
       </Stack>
 

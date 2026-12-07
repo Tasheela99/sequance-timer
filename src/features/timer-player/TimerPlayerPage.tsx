@@ -47,8 +47,6 @@ export function TimerPlayerPage() {
     session,
     snapshot,
     lastAlarm,
-    activeWarningBanner,
-    dismissWarningBanner,
     audioWarning,
     wakeLockSupported,
     wakeLockActive,
@@ -324,10 +322,8 @@ export function TimerPlayerPage() {
                   visualState={snapshot.visualState}
                   displayFormat={displayFormat}
                   reducedMotion={reducedMotion}
-                  size={280}
+                  size="min(380px, 80vw)"
                   warningMarkers={warningMarkers}
-                  activeWarningBanner={activeWarningBanner}
-                  onDismissWarningBanner={dismissWarningBanner}
                 />
 
                 {/* Key Metrics */}
@@ -488,8 +484,6 @@ export function TimerPlayerPage() {
         <FullscreenPresentationOverlay
           snapshot={snapshot}
           warningMarkers={warningMarkers}
-          activeWarningBanner={activeWarningBanner}
-          onDismissWarningBanner={dismissWarningBanner}
           displayFormat={displayFormat}
           reducedMotion={reducedMotion}
           onTogglePlayPause={togglePlayPause}
