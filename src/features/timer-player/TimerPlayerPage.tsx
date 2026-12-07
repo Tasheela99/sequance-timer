@@ -471,16 +471,14 @@ export function TimerPlayerPage() {
 
       {presentationMode && (
         <FullscreenPresentationOverlay
-          session={session}
           snapshot={snapshot}
           displayFormat={displayFormat}
           reducedMotion={reducedMotion}
-          muted={muted}
           onTogglePlayPause={togglePlayPause}
           onPrevious={previous}
           onSkip={skip}
           onRequestRestart={requestRestart}
-          onToggleMute={toggleMute}
+          onReset={reset}
           onExit={() => void exitFullscreen()}
         />
       )}

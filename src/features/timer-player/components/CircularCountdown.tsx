@@ -26,7 +26,7 @@ export function CircularCountdown({
   presentation = false,
 }: CircularCountdownProps) {
   const theme = useTheme();
-  const strokeWidth = presentation ? 28 : 22;
+  const strokeWidth = presentation ? 36 : 24;
   const radius = (VIEWBOX_SIZE - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(1, progress));
@@ -59,8 +59,8 @@ export function CircularCountdown({
 
   const fontSize = presentation
     ? isLongText
-      ? 'clamp(2.4rem, 9.5vmin, 6.25rem)'
-      : 'clamp(3.4rem, 13vmin, 8.75rem)'
+      ? 'clamp(3.5rem, 13.5vmin, 11rem)'
+      : 'clamp(5rem, 19.5vmin, 16rem)'
     : typeof size === 'number' && size >= 260
       ? isLongText
         ? '2.5rem'
@@ -131,17 +131,19 @@ export function CircularCountdown({
         >
           {timeText}
         </Typography>
-        <Typography
-          variant={presentation ? 'body1' : 'caption'}
-          color="text.secondary"
-          sx={{ mt: presentation ? 1.25 : 0.75, display: 'block', fontWeight: 600 }}
-        >
-          {visualState === 'completed'
-            ? 'Completed'
-            : visualState === 'paused'
-              ? `Paused · ${percentText}`
-              : `${percentText} elapsed`}
-        </Typography>
+        {!presentation && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ mt: 0.75, display: 'block', fontWeight: 600 }}
+          >
+            {visualState === 'completed'
+              ? 'Completed'
+              : visualState === 'paused'
+                ? `Paused · ${percentText}`
+                : `${percentText} elapsed`}
+          </Typography>
+        )}
       </Box>
     </Box>
   );
