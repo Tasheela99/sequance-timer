@@ -185,6 +185,7 @@ export function SavedTimersPage() {
             variant="outlined"
             startIcon={<ImportIcon />}
             onClick={() => fileInputRef.current?.click()}
+            sx={{ minWidth: 136 }}
           >
             Import JSON
           </Button>
@@ -193,10 +194,11 @@ export function SavedTimersPage() {
             startIcon={<ExportIcon />}
             disabled={state.templates.length === 0}
             onClick={handleExportAll}
+            sx={{ minWidth: 136 }}
           >
             Export All
           </Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={handleCreateNew}>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={handleCreateNew} sx={{ minWidth: 136 }}>
             New Timer
           </Button>
         </Stack>

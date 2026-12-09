@@ -1,5 +1,6 @@
 import {
   AccountTree as BuilderIcon,
+  DeleteOutlined as DeleteIcon,
   Fullscreen as FullscreenIcon,
   NotificationsActive as AlarmIcon,
   Pause as PauseIcon,
@@ -31,6 +32,7 @@ import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { useApp } from '../../contexts/AppContext';
 import { useTimerRuntime } from '../../hooks/useTimerRuntime';
+import { audioService } from '../../services/audio.service';
 import { formatDuration, formatLiveDuration } from '../../utils/duration.utils';
 import { CircularCountdown, type RingWarningMarker } from './components/CircularCountdown';
 import { ExecutionSequencePanel } from './components/ExecutionSequencePanel';
@@ -38,11 +40,11 @@ import { FullscreenPresentationOverlay } from './components/FullscreenPresentati
 import { SegmentedProgressBar } from './components/SegmentedProgressBar';
 import type { WarningLevel } from '../../constants/warningLevels';
 
-type DestructiveAction = 'restart' | 'stop' | null;
+type DestructiveAction = 'restart' | 'stop' | 'delete-session' | null;
 
 export function TimerPlayerPage() {
   const navigate = useNavigate();
-  const { state, updateSettings, setBuilderDraft } = useApp();
+  const { state, updateSettings, setBuilderDraft, setSession, notify } = useApp();
   const {
     session,
     snapshot,
@@ -299,6 +301,15 @@ export function TimerPlayerPage() {
           >
             Presentation Mode
           </Button>
+          <Button
+            variant="outlined"
+            color="error"
+            size="small"
+            startIcon={<DeleteIcon />}
+            onClick={() => setConfirmAction('delete-session')}
+          >
+            Delete Session
+          </Button>
         </Stack>
       </Stack>
 
@@ -419,7 +430,7 @@ export function TimerPlayerPage() {
                 >
                   <Tooltip title="Previous section (Left Arrow)">
                     <span>
-                      <Button variant="outlined" startIcon={<PrevIcon />} onClick={previous}>
+                      <Button variant="outlined" startIcon={<PrevIcon />} onClick={previous} sx={{ minWidth: 112 }}>
                         Prev
                       </Button>
                     </span>
@@ -427,10 +438,9 @@ export function TimerPlayerPage() {
 
                   <Button
                     variant="contained"
-                    size="large"
                     startIcon={isRunning ? <PauseIcon /> : <PlayIcon />}
                     onClick={togglePlayPause}
-                    sx={{ minWidth: 140 }}
+                    sx={{ minWidth: 148 }}
                   >
                     {isRunning ? 'Pause' : isCompleted ? 'Restart' : isPaused ? 'Resume' : 'Start'}
                   </Button>
@@ -442,6 +452,7 @@ export function TimerPlayerPage() {
                         endIcon={<SkipIcon />}
                         disabled={isCompleted}
                         onClick={skip}
+                        sx={{ minWidth: 112 }}
                       >
                         Skip
                       </Button>
@@ -449,22 +460,23 @@ export function TimerPlayerPage() {
                   </Tooltip>
 
                   <Tooltip title="Restart timer from beginning (R)">
-                    <Button variant="text" startIcon={<RestartIcon />} onClick={requestRestart}>
+                    <Button variant="outlined" color="inherit" startIcon={<RestartIcon />} onClick={requestRestart} sx={{ minWidth: 112 }}>
                       Restart
                     </Button>
                   </Tooltip>
 
                   {isCompleted ? (
-                    <Button variant="text" onClick={reset}>
+                    <Button variant="outlined" color="inherit" onClick={reset} sx={{ minWidth: 112 }}>
                       Reset
                     </Button>
                   ) : (
                     <Button
-                      variant="text"
+                      variant="outlined"
                       color="error"
                       startIcon={<StopIcon />}
                       disabled={snapshot.status === 'IDLE'}
                       onClick={requestStop}
+                      sx={{ minWidth: 112 }}
                     >
                       Stop
                     </Button>
@@ -513,18 +525,39 @@ export function TimerPlayerPage() {
 
       <ConfirmDialog
         open={confirmAction !== null}
-        title={confirmAction === 'restart' ? 'Restart active timer?' : 'Stop active timer?'}
+        title={
+          confirmAction === 'restart'
+            ? 'Restart active timer?'
+            : confirmAction === 'delete-session'
+              ? 'Delete active session?'
+              : 'Stop active timer?'
+        }
         description={
           confirmAction === 'restart'
             ? 'This will reset progress and immediately restart the timer from Section 1.'
-            : 'This will stop the active countdown and reset progress back to the beginning.'
+            : confirmAction === 'delete-session'
+              ? 'This will stop and remove the current timer session. Any saved timer template will remain in Saved Timers.'
+              : 'This will stop the active countdown and reset progress back to the beginning.'
         }
-        confirmLabel={confirmAction === 'restart' ? 'Restart' : 'Stop Timer'}
+        confirmLabel={
+          confirmAction === 'restart'
+            ? 'Restart'
+            : confirmAction === 'delete-session'
+              ? 'Delete Session'
+              : 'Stop Timer'
+        }
         destructive
         onCancel={() => setConfirmAction(null)}
         onConfirm={() => {
-          if (confirmAction === 'restart') restart();
-          else if (confirmAction === 'stop') stop();
+          if (confirmAction === 'restart') {
+            restart();
+          } else if (confirmAction === 'stop') {
+            stop();
+          } else if (confirmAction === 'delete-session') {
+            audioService.stopAll();
+            setSession(null);
+            notify('Active session deleted', 'info');
+          }
           setConfirmAction(null);
         }}
       />

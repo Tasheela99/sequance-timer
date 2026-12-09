@@ -137,8 +137,26 @@ export function createAppTheme(mode: 'light' | 'dark', reducedMotion: boolean): 
         styleOverrides: {
           root: {
             borderRadius: 10,
-            paddingLeft: 16,
-            paddingRight: 16,
+            whiteSpace: 'nowrap',
+            fontWeight: 600,
+          },
+          sizeSmall: {
+            height: 36,
+            paddingLeft: 14,
+            paddingRight: 14,
+            fontSize: '0.84rem',
+          },
+          sizeMedium: {
+            height: 42,
+            paddingLeft: 18,
+            paddingRight: 18,
+            fontSize: '0.88rem',
+          },
+          sizeLarge: {
+            height: 46,
+            paddingLeft: 22,
+            paddingRight: 22,
+            fontSize: '0.94rem',
           },
           contained: {
             boxShadow: 'none',
@@ -148,10 +166,29 @@ export function createAppTheme(mode: 'light' | 'dark', reducedMotion: boolean): 
           },
         },
       },
+      MuiToggleButton: {
+        styleOverrides: {
+          root: {
+            height: 40,
+            paddingLeft: 16,
+            paddingRight: 16,
+            textTransform: 'none',
+            fontWeight: 600,
+            fontSize: '0.85rem',
+            borderRadius: 10,
+          },
+        },
+      },
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
             borderRadius: 10,
+          },
+          sizeSmall: {
+            '& .MuiOutlinedInput-input': {
+              paddingTop: 9,
+              paddingBottom: 9,
+            },
           },
         },
       },
