@@ -1,9 +1,14 @@
 import {
   Add as AddIcon,
   Edit as EditIcon,
+  ExpandLess as CollapseIcon,
+  ExpandMore as ExpandIcon,
+  NotificationsActive as BellIcon,
   PlayArrow as PlayIcon,
   Schedule as ClockIcon,
+  Stop as StopIcon,
   Tune as TuneIcon,
+  VolumeUp as PreviewIcon,
 } from '@mui/icons-material';
 import {
   Box,
@@ -12,28 +17,40 @@ import {
   CardActions,
   CardContent,
   Chip,
+  Collapse,
+  Divider,
+  FormControlLabel,
   Grid,
-  MenuItem,
+  IconButton,
+  Paper,
   Stack,
+  Switch,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TIMER_PRESETS } from '../../constants/presets';
 import { useApp } from '../../contexts/AppContext';
-import { computeSnapshot } from '../timer-player/engine/timerEngine';
 import { createLeaf, createTemplate } from '../../models/factory';
 import type { TimerTemplate, TimerWarningMarker } from '../../models/types';
+import { audioService } from '../../services/audio.service';
 import { durationFromParts, formatDuration, formatLiveDuration } from '../../utils/duration.utils';
 import { divideNode, timerStats } from '../../utils/tree.utils';
 import { MainTimerWarningsCard } from '../timer-builder/components/MainTimerWarningsCard';
+import { computeSnapshot } from '../timer-player/engine/timerEngine';
+
+const QUICK_DURATION_CHIPS = [5, 10, 15, 20, 30, 60] as const;
 
 export function DashboardPage() {
   const navigate = useNavigate();
   const {
     state,
     defaultAlarmFromSettings,
+    updateSettings,
     setBuilderDraft,
     loadTemplateIntoPlayer,
     saveTemplate,
@@ -45,6 +62,7 @@ export function DashboardPage() {
   const [quickSeconds, setQuickSeconds] = useState(0);
   const [quickMode, setQuickMode] = useState<1 | 2 | 3 | 4 | 'custom'>(2);
   const [quickCustomWarnings, setQuickCustomWarnings] = useState<TimerWarningMarker[]>([]);
+  const [soundOptionsOpen, setSoundOptionsOpen] = useState(false);
 
   const [nowEpochMs] = useState<number>(() => Date.now());
 
@@ -80,6 +98,17 @@ export function DashboardPage() {
         quickCustomWarnings.filter((w) => w.enabled).length);
   const minRequiredMs = quickMode === 'custom' ? 1000 : quickMode;
   const quickValid = quickName.trim().length > 0 && quickDurationMs >= minRequiredMs && quickCustomWarningsValid;
+
+  const applyQuickMinutes = (minutes: number) => {
+    if (minutes >= 60) {
+      setQuickHours(Math.floor(minutes / 60));
+      setQuickMinutes(minutes % 60);
+    } else {
+      setQuickHours(0);
+      setQuickMinutes(minutes);
+    }
+    setQuickSeconds(0);
+  };
 
   const buildQuickTemplate = (): TimerTemplate => {
     const alarm = defaultAlarmFromSettings();
@@ -155,7 +184,7 @@ export function DashboardPage() {
         <Box>
           <Typography variant="h4">Dashboard</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Build hierarchical sequential countdowns and run them distraction-free.
+            Create a timer in seconds, or pick a ready-made preset below.
           </Typography>
         </Box>
         <Button
@@ -209,78 +238,115 @@ export function DashboardPage() {
         </Card>
       )}
 
-      {/* Quick Timer Creation */}
+      {/* Guided Quick Timer Creation */}
       <Card>
-        <CardContent>
-          <Stack spacing={2.5}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <ClockIcon color="primary" fontSize="small" />
-              <Typography variant="h6">Quick Timer Creation</Typography>
+        <CardContent sx={{ p: { xs: 2.5, sm: 3 } }}>
+          <Stack spacing={3}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }} useFlexGap>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <ClockIcon color="primary" fontSize="small" />
+                <Typography variant="h6">Quick Timer Creation</Typography>
+              </Stack>
+              <Chip
+                size="small"
+                color="primary"
+                variant="outlined"
+                label={`Total: ${formatDuration(quickDurationMs, state.settings.displayFormat)}`}
+              />
             </Stack>
 
-            <Grid container spacing={2} sx={{ alignItems: 'center' }}>
-              <Grid size={{ xs: 12, md: 4 }}>
+            {/* Step 1: Name & Duration */}
+            <Grid container spacing={2.5} sx={{ alignItems: 'flex-start' }}>
+              <Grid size={{ xs: 12, md: 5 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75, fontWeight: 600 }}>
+                  1. Name your timer
+                </Typography>
                 <TextField
-                  label="Timer Name"
+                  placeholder="e.g. Team Presentation"
                   value={quickName}
                   onChange={(e) => setQuickName(e.target.value)}
                   fullWidth
                   size="small"
                 />
               </Grid>
-              <Grid size={{ xs: 4, sm: 2, md: 1.5 }}>
-                <TextField
-                  label="Hours"
-                  type="number"
-                  size="small"
-                  fullWidth
-                  slotProps={{ htmlInput: { min: 0, max: 99 } }}
-                  value={quickHours}
-                  onChange={(e) => setQuickHours(Math.max(0, Math.min(99, Number(e.target.value) || 0)))}
-                />
-              </Grid>
-              <Grid size={{ xs: 4, sm: 2, md: 1.5 }}>
-                <TextField
-                  label="Minutes"
-                  type="number"
-                  size="small"
-                  fullWidth
-                  slotProps={{ htmlInput: { min: 0, max: 59 } }}
-                  value={quickMinutes}
-                  onChange={(e) => setQuickMinutes(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
-                />
-              </Grid>
-              <Grid size={{ xs: 4, sm: 2, md: 1.5 }}>
-                <TextField
-                  label="Seconds"
-                  type="number"
-                  size="small"
-                  fullWidth
-                  slotProps={{ htmlInput: { min: 0, max: 59 } }}
-                  value={quickSeconds}
-                  onChange={(e) => setQuickSeconds(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 3.5 }}>
-                <TextField
-                  select
-                  label="Initial Division"
-                  size="small"
-                  fullWidth
-                  value={quickMode}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setQuickMode(raw === 'custom' ? 'custom' : (Number(raw) as 1 | 2 | 3 | 4));
-                  }}
-                >
-                  <MenuItem value={1}>1 Section (Undivided)</MenuItem>
-                  <MenuItem value={2}>2 Equal Sections</MenuItem>
-                  <MenuItem value={3}>3 Equal Sections</MenuItem>
-                  <MenuItem value={4}>4 Equal Sections</MenuItem>
-                  <MenuItem value="custom">Custom Warnings (Up to 4)</MenuItem>
-                </TextField>
+
+              <Grid size={{ xs: 12, md: 7 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75, fontWeight: 600 }}>
+                  2. Choose duration
+                </Typography>
+                <Stack spacing={1.25}>
+                  <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }} useFlexGap>
+                    {QUICK_DURATION_CHIPS.map((mins) => {
+                      const active = quickDurationMs === mins * 60_000;
+                      return (
+                        <Chip
+                          key={mins}
+                          label={`${mins}m`}
+                          size="small"
+                          color={active ? 'primary' : 'default'}
+                          variant={active ? 'filled' : 'outlined'}
+                          onClick={() => applyQuickMinutes(mins)}
+                          sx={{ cursor: 'pointer', fontWeight: 600 }}
+                        />
+                      );
+                    })}
+                  </Stack>
+
+                  <Stack direction="row" spacing={1.25}>
+                    <TextField
+                      label="Hours"
+                      type="number"
+                      size="small"
+                      slotProps={{ htmlInput: { min: 0, max: 99 } }}
+                      value={quickHours}
+                      onChange={(e) => setQuickHours(Math.max(0, Math.min(99, Number(e.target.value) || 0)))}
+                      sx={{ width: 96 }}
+                    />
+                    <TextField
+                      label="Minutes"
+                      type="number"
+                      size="small"
+                      slotProps={{ htmlInput: { min: 0, max: 59 } }}
+                      value={quickMinutes}
+                      onChange={(e) => setQuickMinutes(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
+                      sx={{ width: 96 }}
+                    />
+                    <TextField
+                      label="Seconds"
+                      type="number"
+                      size="small"
+                      slotProps={{ htmlInput: { min: 0, max: 59 } }}
+                      value={quickSeconds}
+                      onChange={(e) => setQuickSeconds(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
+                      sx={{ width: 96 }}
+                    />
+                  </Stack>
+                </Stack>
               </Grid>
             </Grid>
+
+            {/* Step 3: Structure / Warnings */}
+            <Box>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1, fontWeight: 600 }}>
+                3. Split into sections or set custom warnings
+              </Typography>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                color="primary"
+                value={quickMode}
+                onChange={(_e, val: 1 | 2 | 3 | 4 | 'custom' | null) => {
+                  if (val !== null) setQuickMode(val);
+                }}
+                sx={{ flexWrap: 'wrap', gap: 0.75, '& .MuiToggleButton-root': { borderRadius: '10px !important', border: '1px solid', borderColor: 'divider' } }}
+              >
+                <ToggleButton value={1}>Single Timer</ToggleButton>
+                <ToggleButton value={2}>2 Sections</ToggleButton>
+                <ToggleButton value={3}>3 Sections</ToggleButton>
+                <ToggleButton value={4}>4 Sections</ToggleButton>
+                <ToggleButton value="custom">Custom Warnings (Up to 4)</ToggleButton>
+              </ToggleButtonGroup>
+            </Box>
 
             {quickMode === 'custom' && (
               <MainTimerWarningsCard
@@ -292,6 +358,138 @@ export function DashboardPage() {
               />
             )}
 
+            {/* Collapsible Bell & Sound Options */}
+            <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2.5, bgcolor: 'action.hover' }}>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1}
+                sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
+              >
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
+                  <BellIcon color="warning" fontSize="small" />
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    Bell &amp; Sound Options
+                  </Typography>
+                  <Chip size="small" variant="outlined" label={`Warning Bell: ${state.settings.warningBellDurationSec}s`} />
+                  <Chip size="small" variant="outlined" label={`End Bell: ${state.settings.endBellDurationSec}s`} />
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    color={state.settings.countdownEnabled ? 'primary' : 'default'}
+                    label={`10s Countdown: ${state.settings.countdownEnabled ? 'On' : 'Off'}`}
+                  />
+                </Stack>
+
+                <Button
+                  size="small"
+                  color="inherit"
+                  endIcon={soundOptionsOpen ? <CollapseIcon /> : <ExpandIcon />}
+                  onClick={() => setSoundOptionsOpen((prev) => !prev)}
+                >
+                  {soundOptionsOpen ? 'Hide' : 'Adjust'}
+                </Button>
+              </Stack>
+
+              <Collapse in={soundOptionsOpen}>
+                <Divider sx={{ my: 1.5 }} />
+                <Grid container spacing={2} sx={{ alignItems: 'center' }}>
+                  <Grid size={{ xs: 12, sm: 5, md: 4 }}>
+                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                      <TextField
+                        label="Warning Bell Duration (sec)"
+                        type="number"
+                        size="small"
+                        fullWidth
+                        slotProps={{ htmlInput: { min: 1, max: 60 } }}
+                        value={state.settings.warningBellDurationSec}
+                        onChange={(e) => {
+                          const val = Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 1)));
+                          updateSettings({ warningBellDurationSec: val });
+                        }}
+                      />
+                      <Tooltip title={`Preview Warning Bell (${state.settings.warningBellDurationSec}s)`}>
+                        <IconButton
+                          size="small"
+                          color="warning"
+                          onClick={() =>
+                            void audioService.playCue(
+                              'warning',
+                              Math.max(0.05, state.settings.warningVolume * state.settings.volume),
+                              false,
+                              state.settings.warningBellDurationSec,
+                            )
+                          }
+                          aria-label="Preview warning bell"
+                        >
+                          <PreviewIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </Stack>
+                  </Grid>
+
+                  <Grid size={{ xs: 12, sm: 5, md: 4 }}>
+                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                      <TextField
+                        label="End Bell Duration (sec)"
+                        type="number"
+                        size="small"
+                        fullWidth
+                        slotProps={{ htmlInput: { min: 1, max: 60 } }}
+                        value={state.settings.endBellDurationSec}
+                        onChange={(e) => {
+                          const val = Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 1)));
+                          updateSettings({ endBellDurationSec: val });
+                        }}
+                      />
+                      <Tooltip title={`Preview End Bell (${state.settings.endBellDurationSec}s)`}>
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          onClick={() =>
+                            void audioService.playCue(
+                              'timer-completed',
+                              Math.max(0.05, state.settings.completionVolume * state.settings.volume),
+                              false,
+                              state.settings.endBellDurationSec,
+                            )
+                          }
+                          aria-label="Preview end bell"
+                        >
+                          <PreviewIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </Stack>
+                  </Grid>
+
+                  <Grid size={{ xs: 12, sm: 12, md: 4 }}>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            size="small"
+                            checked={state.settings.countdownEnabled}
+                            onChange={(e) => updateSettings({ countdownEnabled: e.target.checked })}
+                          />
+                        }
+                        label={<Typography variant="body2">Final 10s Countdown Sound</Typography>}
+                        sx={{ m: 0 }}
+                      />
+                      <Button
+                        size="small"
+                        variant="text"
+                        color="inherit"
+                        startIcon={<StopIcon />}
+                        onClick={() => audioService.stopAll()}
+                      >
+                        Stop Bell
+                      </Button>
+                    </Stack>
+                  </Grid>
+                </Grid>
+              </Collapse>
+            </Paper>
+
+            {/* Action Buttons */}
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ justifyContent: 'flex-end' }}>
               <Button
                 variant="outlined"
@@ -303,6 +501,7 @@ export function DashboardPage() {
               </Button>
               <Button
                 variant="contained"
+                size="large"
                 startIcon={<PlayIcon />}
                 disabled={!quickValid}
                 onClick={handleQuickStart}

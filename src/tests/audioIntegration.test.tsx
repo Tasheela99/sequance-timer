@@ -52,12 +52,12 @@ describe('Custom WAV Audio Integration', () => {
     vi.useRealTimers();
   });
 
-  it('maps all 14 individual WAV assets and never uses the combined 10-second file', () => {
+  it('maps all 14 individual sound assets including warning_bell.mpeg and end_bell.mpeg', () => {
     expect(PRELOAD_SOUND_CUES).toHaveLength(14);
     expect(SOUND_CUE_FILES['timer-started']).toBe('sounds/timer-started.wav');
-    expect(SOUND_CUE_FILES.warning).toBe('sounds/warning.wav');
+    expect(SOUND_CUE_FILES.warning).toBe('sounds/warning_bell.mpeg');
     expect(SOUND_CUE_FILES['section-completed']).toBe('sounds/section-completed.wav');
-    expect(SOUND_CUE_FILES['timer-completed']).toBe('sounds/timer-completed.wav');
+    expect(SOUND_CUE_FILES['timer-completed']).toBe('sounds/end_bell.mpeg');
     expect(SOUND_CUE_FILES['countdown-10']).toBe('sounds/countdown-10.wav');
     expect(SOUND_CUE_FILES['countdown-01']).toBe('sounds/countdown-01.wav');
     expect(Object.values(SOUND_CUE_FILES)).not.toContain('sounds/countdown-10-seconds.wav');
@@ -192,11 +192,11 @@ describe('Custom WAV Audio Integration', () => {
     });
     expect(playCueSpy).not.toHaveBeenCalledWith('timer-started', expect.anything(), expect.anything());
 
-    // Advance 60s -> warning.wav at warningVolume * masterVolume (0.5 * 0.8 = 0.4)
+    // Advance 60s -> warning_bell.mpeg at warningVolume * masterVolume (0.5 * 0.8 = 0.4) for configured 5s
     act(() => {
       vi.advanceTimersByTime(60 * SEC);
     });
-    expect(playCueSpy).toHaveBeenCalledWith('warning', 0.4, false);
+    expect(playCueSpy).toHaveBeenCalledWith('warning', 0.4, false, 5);
 
     // Disable countdown -> advancing into final 10s must NOT play countdown-10.wav
     playCueSpy.mockClear();

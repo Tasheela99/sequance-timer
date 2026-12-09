@@ -22,6 +22,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   warningVolume: 1,
   countdownVolume: 0.85,
   completionVolume: 1,
+  warningBellDurationSec: 5,
+  endBellDurationSec: 5,
   countdownEnabled: true,
   sectionCompletionEnabled: true,
   keepAwake: true,
@@ -170,6 +172,20 @@ export function loadSettings(): StorageLoadResult<AppSettings> {
         obj.completionVolume <= 1
           ? obj.completionVolume
           : DEFAULT_SETTINGS.completionVolume,
+      warningBellDurationSec:
+        typeof obj.warningBellDurationSec === 'number' &&
+        Number.isFinite(obj.warningBellDurationSec) &&
+        obj.warningBellDurationSec >= 1 &&
+        obj.warningBellDurationSec <= 60
+          ? Math.round(obj.warningBellDurationSec)
+          : DEFAULT_SETTINGS.warningBellDurationSec,
+      endBellDurationSec:
+        typeof obj.endBellDurationSec === 'number' &&
+        Number.isFinite(obj.endBellDurationSec) &&
+        obj.endBellDurationSec >= 1 &&
+        obj.endBellDurationSec <= 60
+          ? Math.round(obj.endBellDurationSec)
+          : DEFAULT_SETTINGS.endBellDurationSec,
       countdownEnabled:
         typeof obj.countdownEnabled === 'boolean' ? obj.countdownEnabled : DEFAULT_SETTINGS.countdownEnabled,
       sectionCompletionEnabled:

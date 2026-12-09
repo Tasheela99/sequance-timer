@@ -2,9 +2,9 @@ import type { AlarmConfig, AlarmSoundId, SoundCueId } from '../models/types';
 
 export const SOUND_CUE_FILES: Record<SoundCueId, string> = {
   'timer-started': 'sounds/timer-started.wav',
-  warning: 'sounds/warning.wav',
+  warning: 'sounds/warning_bell.mpeg',
   'section-completed': 'sounds/section-completed.wav',
-  'timer-completed': 'sounds/timer-completed.wav',
+  'timer-completed': 'sounds/end_bell.mpeg',
   'countdown-10': 'sounds/countdown-10.wav',
   'countdown-09': 'sounds/countdown-09.wav',
   'countdown-08': 'sounds/countdown-08.wav',
@@ -32,7 +32,7 @@ export function resolveSoundUrl(cue: SoundCueId): string {
 }
 
 export const ALARM_SOUNDS: { id: AlarmSoundId; label: string; description: string; cue: SoundCueId }[] = [
-  { id: 'soft-bell', label: 'Warning Alert (warning.wav)', description: 'Custom warning cue', cue: 'warning' },
+  { id: 'soft-bell', label: 'Warning Bell (warning_bell.mpeg)', description: 'Custom warning bell', cue: 'warning' },
   {
     id: 'classic-beep',
     label: 'Section Completed (section-completed.wav)',
@@ -53,14 +53,14 @@ export const ALARM_SOUNDS: { id: AlarmSoundId; label: string; description: strin
   },
   {
     id: 'gentle-notification',
-    label: 'Gentle Warning (warning.wav)',
-    description: 'Group or section warning cue',
+    label: 'Group Warning Bell (warning_bell.mpeg)',
+    description: 'Group or section warning bell',
     cue: 'warning',
   },
   {
     id: 'completion-melody',
-    label: 'Timer Completed (timer-completed.wav)',
-    description: 'Final timer completion cue',
+    label: 'End Bell (end_bell.mpeg)',
+    description: 'Final timer completion bell',
     cue: 'timer-completed',
   },
 ];

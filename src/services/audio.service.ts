@@ -16,6 +16,7 @@ class AudioService {
   private pendingFetches = new Map<SoundCueId, Promise<ArrayBuffer | null>>();
   private activeSource: AudioBufferSourceNode | null = null;
   private activeElement: HTMLAudioElement | null = null;
+  private activeStopTimer: number | null = null;
   private playbackToken = 0;
   private lastError: string | null = null;
 
@@ -76,6 +77,11 @@ class AudioService {
   public stopAll(): void {
     this.playbackToken += 1;
 
+    if (this.activeStopTimer !== null) {
+      window.clearTimeout(this.activeStopTimer);
+      this.activeStopTimer = null;
+    }
+
     if (this.activeSource) {
       try {
         this.activeSource.onended = null;
@@ -98,17 +104,31 @@ class AudioService {
     }
   }
 
-  public async play(sound: AlarmSoundId, volume: number = 1, muted: boolean = false): Promise<boolean> {
-    return this.playCue(cueForAlarmSound(sound), volume, muted);
+  public async play(
+    sound: AlarmSoundId,
+    volume: number = 1,
+    muted: boolean = false,
+    durationSec?: number,
+  ): Promise<boolean> {
+    return this.playCue(cueForAlarmSound(sound), volume, muted, durationSec);
   }
 
-  public async playCue(cue: SoundCueId, volume: number = 1, muted: boolean = false): Promise<boolean> {
+  public async playCue(
+    cue: SoundCueId,
+    volume: number = 1,
+    muted: boolean = false,
+    durationSec?: number,
+  ): Promise<boolean> {
     if (muted || volume <= 0) {
       this.stopAll();
       return true;
     }
 
     const clampedVolume = Math.max(0.01, Math.min(1, volume));
+    const safeDurationSec =
+      typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 0
+        ? durationSec
+        : undefined;
     this.stopAll();
     const token = this.playbackToken;
 
@@ -120,21 +140,38 @@ class AudioService {
         const buffer = await this.getDecodedBuffer(cue);
         if (token !== this.playbackToken) return true;
         if (buffer) {
-          return this.playAudioBuffer(this.ctx, buffer, clampedVolume, token);
+          return this.playAudioBuffer(this.ctx, buffer, clampedVolume, token, safeDurationSec);
         }
       }
     }
 
-    return this.playHtmlAudioFallback(cue, clampedVolume, token);
+    return this.playHtmlAudioFallback(cue, clampedVolume, token, safeDurationSec);
   }
 
-  private playAudioBuffer(ctx: AudioContext, buffer: AudioBuffer, volume: number, token: number): boolean {
+  private playAudioBuffer(
+    ctx: AudioContext,
+    buffer: AudioBuffer,
+    volume: number,
+    token: number,
+    durationSec?: number,
+  ): boolean {
     if (token !== this.playbackToken) return true;
     try {
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
       source.buffer = buffer;
-      gain.gain.setValueAtTime(volume, ctx.currentTime);
+
+      const startAt = ctx.currentTime;
+      gain.gain.setValueAtTime(volume, startAt);
+
+      if (durationSec !== undefined) {
+        if (buffer.duration < durationSec) {
+          source.loop = true;
+        }
+        const fadeOutStart = Math.max(startAt, startAt + durationSec - 0.15);
+        gain.gain.setValueAtTime(volume, fadeOutStart);
+        gain.gain.linearRampToValueAtTime(0.0001, startAt + durationSec);
+      }
 
       source.connect(gain);
       gain.connect(ctx.destination);
@@ -152,7 +189,10 @@ class AudioService {
       };
 
       this.activeSource = source;
-      source.start(0);
+      source.start(startAt);
+      if (durationSec !== undefined) {
+        source.stop(startAt + durationSec);
+      }
       this.lastError = null;
       return true;
     } catch (err) {
@@ -161,7 +201,12 @@ class AudioService {
     }
   }
 
-  private async playHtmlAudioFallback(cue: SoundCueId, volume: number, token: number): Promise<boolean> {
+  private async playHtmlAudioFallback(
+    cue: SoundCueId,
+    volume: number,
+    token: number,
+    durationSec?: number,
+  ): Promise<boolean> {
     if (typeof window === 'undefined' || typeof window.Audio !== 'function') {
       this.lastError = 'Audio playback is unavailable in this browser.';
       return false;
@@ -171,6 +216,9 @@ class AudioService {
       const audio = new window.Audio(resolveSoundUrl(cue));
       audio.volume = volume;
       audio.preload = 'auto';
+      if (durationSec !== undefined) {
+        audio.loop = true;
+      }
       this.activeElement = audio;
       audio.addEventListener(
         'ended',
@@ -182,6 +230,13 @@ class AudioService {
         { once: true },
       );
       await audio.play();
+      if (durationSec !== undefined && token === this.playbackToken) {
+        this.activeStopTimer = window.setTimeout(() => {
+          if (this.activeElement === audio) {
+            this.stopAll();
+          }
+        }, Math.round(durationSec * 1000));
+      }
       this.lastError = null;
       return true;
     } catch (err) {

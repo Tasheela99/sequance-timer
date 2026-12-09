@@ -143,13 +143,17 @@ export function useTimerRuntime(): UseTimerRuntimeResult {
 
     setLastAlarm(alarm);
 
-    const categoryVolume =
-      alarm.kind === 'leaf-warning' || alarm.kind === 'parent-warning' || alarm.kind === 'custom-warning'
-        ? currentSettings.warningVolume
-        : currentSettings.completionVolume;
+    const isWarning =
+      alarm.kind === 'leaf-warning' || alarm.kind === 'parent-warning' || alarm.kind === 'custom-warning';
+    const categoryVolume = isWarning ? currentSettings.warningVolume : currentSettings.completionVolume;
+    const ringDurationSec = isWarning
+      ? currentSettings.warningBellDurationSec
+      : alarm.kind === 'final-completion'
+        ? currentSettings.endBellDurationSec
+        : undefined;
 
     const effectiveVolume = Math.max(0, Math.min(1, alarm.volume * categoryVolume * currentSettings.volume));
-    void audioService.playCue(alarm.cue, effectiveVolume, currentSettings.muted).then((ok) => {
+    void audioService.playCue(alarm.cue, effectiveVolume, currentSettings.muted, ringDurationSec).then((ok) => {
       if (!ok && !currentSettings.muted) {
         setAudioWarning('Browser blocked audio playback. Click or tap anywhere on the page to enable alarm sounds.');
       } else {

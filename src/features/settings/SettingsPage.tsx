@@ -43,8 +43,8 @@ export function SettingsPage() {
     void audioService.play(sound, settings.volume, false);
   };
 
-  const previewCue = (cue: SoundCueId, categoryVol: number) => {
-    void audioService.playCue(cue, Math.max(0.05, categoryVol * settings.volume), false);
+  const previewCue = (cue: SoundCueId, categoryVol: number, durationSec?: number) => {
+    void audioService.playCue(cue, Math.max(0.05, categoryVol * settings.volume), false, durationSec);
   };
 
   return (
@@ -212,6 +212,38 @@ export function SettingsPage() {
                   </Tooltip>
                 </Stack>
               </Grid>
+
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  label="Warning Bell Ring Duration (sec)"
+                  type="number"
+                  size="small"
+                  fullWidth
+                  slotProps={{ htmlInput: { min: 1, max: 60 } }}
+                  value={settings.warningBellDurationSec}
+                  onChange={(e) =>
+                    updateSettings({
+                      warningBellDurationSec: Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 1))),
+                    })
+                  }
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  label="End Bell Ring Duration (sec)"
+                  type="number"
+                  size="small"
+                  fullWidth
+                  slotProps={{ htmlInput: { min: 1, max: 60 } }}
+                  value={settings.endBellDurationSec}
+                  onChange={(e) =>
+                    updateSettings({
+                      endBellDurationSec: Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 1))),
+                    })
+                  }
+                />
+              </Grid>
             </Grid>
 
             <Stack spacing={1.5} sx={{ maxWidth: 460 }}>
@@ -320,9 +352,9 @@ export function SettingsPage() {
                   size="small"
                   variant="outlined"
                   startIcon={<PreviewIcon fontSize="small" />}
-                  onClick={() => previewCue('warning', settings.warningVolume)}
+                  onClick={() => previewCue('warning', settings.warningVolume, settings.warningBellDurationSec)}
                 >
-                  Warning
+                  Warning Bell ({settings.warningBellDurationSec}s)
                 </Button>
                 <Button
                   size="small"
@@ -336,9 +368,9 @@ export function SettingsPage() {
                   size="small"
                   variant="outlined"
                   startIcon={<PreviewIcon fontSize="small" />}
-                  onClick={() => previewCue('timer-completed', settings.completionVolume)}
+                  onClick={() => previewCue('timer-completed', settings.completionVolume, settings.endBellDurationSec)}
                 >
-                  Timer Completed
+                  End Bell ({settings.endBellDurationSec}s)
                 </Button>
               </Stack>
 

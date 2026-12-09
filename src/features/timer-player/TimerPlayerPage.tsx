@@ -267,6 +267,22 @@ export function TimerPlayerPage() {
               variant="outlined"
             />
           )}
+          <Tooltip
+            title={
+              state.settings.countdownEnabled
+                ? 'Disable final 10-second countdown sound'
+                : 'Enable final 10-second countdown sound'
+            }
+          >
+            <Chip
+              label={state.settings.countdownEnabled ? '10s Sound: On' : '10s Sound: Off'}
+              size="small"
+              color={state.settings.countdownEnabled ? 'primary' : 'default'}
+              variant={state.settings.countdownEnabled ? 'filled' : 'outlined'}
+              onClick={() => updateSettings({ countdownEnabled: !state.settings.countdownEnabled })}
+              sx={{ cursor: 'pointer' }}
+            />
+          </Tooltip>
           <Tooltip title={muted ? 'Unmute alarms (M)' : 'Mute alarms (M)'}>
             <IconButton onClick={toggleMute} color={muted ? 'warning' : 'default'} aria-label="Toggle mute">
               {muted ? <MuteIcon /> : <UnmuteIcon />}

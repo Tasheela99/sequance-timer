@@ -103,6 +103,8 @@ export interface AppSettings {
   warningVolume: number;
   countdownVolume: number;
   completionVolume: number;
+  warningBellDurationSec: number;
+  endBellDurationSec: number;
   countdownEnabled: boolean;
   sectionCompletionEnabled: boolean;
   keepAwake: boolean;

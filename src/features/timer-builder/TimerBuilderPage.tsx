@@ -1,8 +1,11 @@
 import {
   Add as NewIcon,
   AutoFixHigh as ApplyAllIcon,
+  ExpandLess as CollapseIcon,
+  ExpandMore as ExpandIcon,
   PlayArrow as StartIcon,
   Save as SaveIcon,
+  Tune as OptionsIcon,
   VolumeUp as PreviewIcon,
 } from '@mui/icons-material';
 import {
@@ -12,6 +15,7 @@ import {
   Card,
   CardContent,
   Chip,
+  Collapse,
   Divider,
   FormControlLabel,
   Grid,
@@ -69,6 +73,8 @@ interface EditingNodeState {
   siblingCount: number;
 }
 
+const QUICK_DURATION_CHIPS = [5, 10, 15, 20, 30, 60] as const;
+
 export function TimerBuilderPage() {
   const navigate = useNavigate();
   const {
@@ -87,6 +93,7 @@ export function TimerBuilderPage() {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [editingNode, setEditingNode] = useState<EditingNodeState | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const updateTemplate = (updater: (prev: TimerTemplate) => TimerTemplate) => {
     setBuilderDraft(updater(template));
@@ -259,7 +266,7 @@ export function TimerBuilderPage() {
         <Box>
           <Typography variant="h4">Timer Builder</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Divide your total duration recursively into sequential sections with custom alarms.
+            Set your total duration, then split into sections or add custom warnings.
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }} useFlexGap>
@@ -314,12 +321,12 @@ export function TimerBuilderPage() {
         </Alert>
       )}
 
-      {/* Top Configuration Card */}
+      {/* Clean Essentials Card + Collapsible Advanced Options */}
       <Card>
-        <CardContent>
-          <Grid container spacing={2.5}>
-            <Grid size={{ xs: 12, md: 5 }}>
-              <Stack spacing={2}>
+        <CardContent sx={{ p: { xs: 2.5, sm: 3 } }}>
+          <Stack spacing={2.5}>
+            <Grid container spacing={2.5} sx={{ alignItems: 'flex-start' }}>
+              <Grid size={{ xs: 12, md: 5 }}>
                 <TextField
                   label="Timer Name"
                   value={template.name}
@@ -329,6 +336,81 @@ export function TimerBuilderPage() {
                   fullWidth
                   size="small"
                 />
+              </Grid>
+
+              <Grid size={{ xs: 12, md: 7 }}>
+                <Stack spacing={1.25}>
+                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, mr: 0.5 }}>
+                      Quick set:
+                    </Typography>
+                    {QUICK_DURATION_CHIPS.map((mins) => {
+                      const active = template.root.durationMs === mins * 60_000;
+                      return (
+                        <Chip
+                          key={mins}
+                          label={`${mins}m`}
+                          size="small"
+                          color={active ? 'primary' : 'default'}
+                          variant={active ? 'filled' : 'outlined'}
+                          onClick={() => handleRootDurationChange(mins * 60_000)}
+                          sx={{ cursor: 'pointer', fontWeight: 600 }}
+                        />
+                      );
+                    })}
+                  </Stack>
+
+                  <DurationInputs
+                    durationMs={template.root.durationMs}
+                    onChange={handleRootDurationChange}
+                  />
+                </Stack>
+              </Grid>
+            </Grid>
+
+            {/* Summary & Advanced Toggle Row */}
+            <Stack
+              direction={{ xs: 'column', md: 'row' }}
+              spacing={1.5}
+              sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' } }}
+            >
+              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }} useFlexGap>
+                <Chip
+                  label={`Total: ${formatDuration(stats.totalMs, displayFormat)}`}
+                  color="primary"
+                  size="small"
+                />
+                <Chip
+                  label={`${stats.executableSections} section${stats.executableSections === 1 ? '' : 's'}`}
+                  variant="outlined"
+                  size="small"
+                />
+                <Chip label={`Depth ${stats.depth}`} variant="outlined" size="small" />
+                <Chip label={`${configuredAlarmsCount} alarms`} variant="outlined" size="small" />
+                <Chip
+                  label={`Est. finish: ${estimatedEndTime}`}
+                  color="secondary"
+                  variant="outlined"
+                  size="small"
+                />
+              </Stack>
+
+              <Button
+                size="small"
+                color="inherit"
+                startIcon={<OptionsIcon fontSize="small" />}
+                endIcon={advancedOpen ? <CollapseIcon /> : <ExpandIcon />}
+                onClick={() => setAdvancedOpen((prev) => !prev)}
+                sx={{ flexShrink: 0 }}
+              >
+                {advancedOpen ? 'Hide Description & Defaults' : 'Description & Default Alarms'}
+              </Button>
+            </Stack>
+
+            {/* Collapsible Description & Default Alarm Settings */}
+            <Collapse in={advancedOpen}>
+              <Divider sx={{ mb: 2.5 }} />
+              <Stack spacing={2}>
                 <TextField
                   label="Description (optional)"
                   value={template.description}
@@ -338,20 +420,6 @@ export function TimerBuilderPage() {
                   multiline
                   minRows={2}
                 />
-              </Stack>
-            </Grid>
-
-            <Grid size={{ xs: 12, md: 7 }}>
-              <Stack spacing={2}>
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
-                    Total Duration (changing proportionally scales all subsections)
-                  </Typography>
-                  <DurationInputs
-                    durationMs={template.root.durationMs}
-                    onChange={handleRootDurationChange}
-                  />
-                </Box>
 
                 <Grid container spacing={1.5} sx={{ alignItems: 'center' }}>
                   <Grid size={{ xs: 12, sm: 4 }}>
@@ -492,36 +560,7 @@ export function TimerBuilderPage() {
                   </Button>
                 </Stack>
               </Stack>
-            </Grid>
-          </Grid>
-
-          <Divider sx={{ my: 2 }} />
-
-          {/* Live Summary Bar */}
-          <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', alignItems: 'center' }} useFlexGap>
-            <Chip
-              label={`Total: ${formatDuration(stats.totalMs, displayFormat)}`}
-              color="primary"
-              size="small"
-            />
-            <Chip
-              label={`Primary sections: ${stats.primarySections}`}
-              variant="outlined"
-              size="small"
-            />
-            <Chip
-              label={`Executable sections: ${stats.executableSections}`}
-              variant="outlined"
-              size="small"
-            />
-            <Chip label={`Max depth: ${stats.depth}`} variant="outlined" size="small" />
-            <Chip label={`Alarms: ${configuredAlarmsCount}`} variant="outlined" size="small" />
-            <Chip
-              label={`Est. finish if started now: ${estimatedEndTime}`}
-              color="secondary"
-              variant="outlined"
-              size="small"
-            />
+            </Collapse>
           </Stack>
         </CardContent>
       </Card>
